@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sklad kostek</title>
+<meta name="theme-color" content="#ffcc00">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sklad">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+body{margin:0}[hidden]{display:none!important}
+
+/* VOICE everyday work tool, one-handed, in a cellar without signal
+   IDEA a modern phone app with a bin-label yellow: grouped cards, bottom tab bar
+   PICTURE the big yellow camera tile and the queue of box photos waiting
+   COLOUR iOS grouped grey/black ground, white cards, bin yellow #ffcc00, brick red, green for synced
+   TYPE Plus Jakarta Sans 800 + system-ui
+   LAYOUT one column up to 680px; sticky top bar with location, fixed bottom tabs */
+:root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#f2f2f7,#2c2c2e);--ink:light-dark(#111114,#f5f5f7);--soft:light-dark(#6e6e73,#98989d);--line:light-dark(#e3e3e8,#2f2f33);--yel:#ffcc00;--red:light-dark(#e3241b,#ff453a);--green:light-dark(#1b8f4c,#30d158);--blur:light-dark(rgba(255,255,255,.82),rgba(28,28,30,.82))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg)}
+body{color:var(--ink);font:16px/1.45 system-ui,sans-serif;margin:0;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.wrap{max-width:680px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,.big{font-family:system-ui,sans-serif;letter-spacing:-.02em}
+.bar{position:sticky;top:0;z-index:5;background:var(--blur);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
+.bar .wrap{padding-block:10px}
+.brow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:28px;font-weight:800;margin:0;line-height:1.1}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 11px;font:600 13px system-ui;white-space:nowrap;background:var(--card2);color:var(--soft)}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.pill.off i{background:var(--red)}.pill.wait i{background:var(--yel)}
+.loc{display:flex;align-items:center;gap:8px;margin-top:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 4px 0 12px}
+.loc svg{flex:none;color:var(--red)}
+.loc select{border:0;background:transparent;font:600 16px system-ui;color:var(--ink);min-height:46px;flex:1;width:auto;padding:0 4px;appearance:none;-webkit-appearance:none}
+.loc small{color:var(--soft);font-size:13px;white-space:nowrap;padding-right:8px;flex:none}
+main{padding-block:16px calc(110px + env(safe-area-inset-bottom,0px))}
+.card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:12px}
+h2{font-size:20px;font-weight:800;margin:0 0 10px}
+.hint{color:var(--soft);font-size:14px;margin:6px 0 0}
+input,select.f{font:16px system-ui;color:var(--ink);background:var(--card2);border:1px solid transparent;border-radius:12px;padding:10px 12px;min-height:46px;width:100%}
+input:focus,select.f:focus{outline:2px solid var(--yel);outline-offset:0}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:inherit}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;min-height:50px;padding:0 18px;font:700 16px system-ui;width:100%;background:var(--ink);color:var(--bg)}
+.btn.y{background:var(--yel);color:#111}.btn.soft{background:var(--card2);color:var(--ink)}
+.btn:disabled{opacity:.45}
+.shoot{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.cam{display:flex;align-items:center;gap:16px;background:var(--yel);color:#111;border-radius:22px;padding:20px;cursor:pointer;min-height:120px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.08)}
+.cam .ic{width:64px;height:64px;border-radius:18px;background:#111;color:var(--yel);display:grid;place-items:center;flex:none}
+.cam b{display:block;font:800 22px system-ui;letter-spacing:-.02em}
+.cam span{font-size:14px;opacity:.75}
+.gal{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--card);border-radius:14px;min-height:50px;font-weight:600;cursor:pointer}
+.thumbs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-top:10px}
+.thumbs div{position:relative;flex:none}
+.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:12px;display:block}
+.thumbs em{position:absolute;left:4px;bottom:4px;right:4px;background:rgba(0,0,0,.6);color:#fff;font:600 11px system-ui;font-style:normal;border-radius:6px;padding:1px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.qhead .big{font-size:28px;font-weight:800}
+.it{border-top:1px solid var(--line);padding-block:12px}
+.it:first-of-type{border-top:0;padding-top:2px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.tag{background:var(--card2);color:var(--soft);font:700 12px system-ui;border-radius:7px;padding:3px 7px;white-space:nowrap}
+.tag.y{background:var(--yel);color:#111}
+.no{font:800 20px system-ui;letter-spacing:-.02em;white-space:nowrap}
+.nm{color:var(--soft);font-size:15px;margin-top:2px}
+.cnt.r{margin-left:auto}
+.cnt{font:800 22px system-ui;white-space:nowrap}
+.warn{color:var(--red);font-size:14px;margin-top:4px}
+.unsure .no{color:var(--red)}
+.edit{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;margin-top:8px}
+.ctl{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.step{display:flex;align-items:center;background:var(--card2);border-radius:12px}
+.step button{width:44px;height:44px;border:0;background:none;color:var(--ink);font:600 22px system-ui}
+.step b{min-width:30px;text-align:center;font:800 18px system-ui}
+.seg{display:flex;background:var(--card2);border-radius:12px;padding:3px}
+.seg button{border:0;background:none;color:var(--soft);min-height:38px;padding:0 12px;border-radius:9px;font:600 14px system-ui}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.lnk{border:0;background:none;color:var(--red);font:600 15px system-ui;min-height:44px;padding:0 6px}
+.lnk.g{color:var(--soft)}
+.manual{display:grid;grid-template-columns:96px minmax(0,1fr) 72px;gap:8px}
+.manual .full{grid-column:1/-1}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.sum div{background:var(--card);border-radius:16px;padding:12px}
+.sum b{display:block;font:800 26px system-ui;letter-spacing:-.02em}
+.sum span{font-size:13px;color:var(--soft)}
+.filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:8px;margin-bottom:12px}
+.filters input,.filters select{background:var(--card)}
+.lrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}
+.lrow span{font-size:15px}
+.empty{text-align:center;color:var(--soft);padding:28px 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+.chips button{border:0;background:var(--card2);color:var(--ink);border-radius:999px;padding:0 14px;min-height:42px;font:600 15px system-ui}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--blur);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabs .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.tabs button{border:0;background:none;color:var(--soft);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 6px;font:600 12px system-ui;min-height:56px}
+.tabs button[aria-selected=true]{color:var(--ink)}
+.tabs button[aria-selected=true] svg{color:#111;background:var(--yel);border-radius:10px}
+.tabs svg{padding:3px 12px;box-sizing:content-box}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 16px;font:600 15px system-ui;max-width:min(92vw,520px);box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.toast.err{background:var(--red);color:#fff}
+.scan input#sNo{font:800 24px system-ui;letter-spacing:-.01em;min-height:58px;background:var(--card2)}
+.scan input#sNo::placeholder{font:600 18px system-ui;letter-spacing:0}
+.sprev{display:flex;align-items:baseline;gap:10px;margin-top:10px;flex-wrap:wrap}
+.sprev .no{font-size:40px;line-height:1}
+.how{margin-top:12px;color:var(--soft);font-size:14px}
+.how summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
+.how ol{margin:6px 0;padding-left:20px}
+.log{margin-top:10px}
+.log .it{display:flex;align-items:center;gap:10px;padding-block:8px}
+.log .it .nm{flex:1;margin:0}
+.locline{display:flex;align-items:center;gap:10px}
+.locline .nm{color:var(--ink);font-weight:600;font-size:16px;flex:1;margin:0}
+.veil{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:100%;max-width:680px;border-radius:26px 26px 0 0;padding:18px max(18px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px));animation:up .18s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.6}}
+@media(prefers-reduced-motion:reduce){.sheet{animation:none}}
+.shTop{display:flex;justify-content:space-between;align-items:center}
+.shNo{font:800 clamp(40px,13vw,60px)/1 system-ui;letter-spacing:-.03em;margin-top:6px;overflow-wrap:anywhere}
+.shNo.txt{font-size:clamp(26px,8vw,36px);line-height:1.1}
+.shName{color:var(--soft);font-size:16px;margin-top:6px}
+.shFix{margin-top:10px}
+.qbig{display:grid;grid-template-columns:72px minmax(0,1fr) 72px;gap:10px;margin-top:16px}
+.qbig button{height:72px;border:0;border-radius:18px;background:var(--card2);color:var(--ink);font:600 34px system-ui}
+.qbig input{height:72px;text-align:center;font:800 40px system-ui;background:var(--card2);border-radius:18px}
+.quick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px}
+.quick button{min-height:48px;border:0;border-radius:14px;background:var(--card2);color:var(--ink);font:700 18px system-ui}
+.quick button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.shAdd{min-height:64px;font-size:19px;margin-top:14px;border-radius:18px}
+#v-list .btn.soft{background:var(--card)}
+.newtag{background:color-mix(in srgb,var(--yel) 30%,transparent);color:var(--ink)}
+@media(max-width:380px){.manual{grid-template-columns:84px minmax(0,1fr) 60px}}
+
+.camtile{display:flex;align-items:center;gap:16px;background:var(--yel);color:#111;border:0;border-radius:22px;padding:20px;width:100%;text-align:left;min-height:120px;margin-bottom:12px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.08)}
+.camtile .ic{width:64px;height:64px;border-radius:18px;background:#111;color:var(--yel);display:grid;place-items:center;flex:none}
+.camtile b{display:block;font:800 22px system-ui;letter-spacing:-.02em}
+.camtile span{font-size:14px;opacity:.75}
+.scanner{position:fixed;inset:0;z-index:15;background:#000;color:#fff;display:flex;flex-direction:column}
+.scanner video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.scanner .top{position:relative;display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;background:linear-gradient(rgba(0,0,0,.6),transparent)}
+.scanner .top b{font:700 17px system-ui}
+.scanner .x{border:0;background:rgba(255,255,255,.18);color:#fff;border-radius:999px;min-height:40px;padding:0 16px;font:600 15px system-ui}
+.guide{position:absolute;left:8%;right:8%;top:38%;height:18%;border:3px solid var(--yel);border-radius:16px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
+.guide.hit{border-color:#30d158}
+.scanner .msg{position:absolute;left:16px;right:16px;top:calc(56% + 16px);text-align:center;font:600 16px system-ui}
+.scanner .read{position:absolute;left:16px;right:16px;bottom:calc(28px + env(safe-area-inset-bottom,0px));text-align:center}
+.scanner .read .no{font:800 44px system-ui;letter-spacing:-.02em;color:#fff;min-height:52px}
+.scanner .read .hint{color:rgba(255,255,255,.7)}
+</style>
+</head>
+<body>
+<div class="bar"><div class="wrap">
+  <div class="brow"><h1>Sklad kostek</h1><span class="pill" id="net"><i></i><span id="netT"></span></span></div>
+  <div class="loc"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><select id="curLoc" aria-label="Kde právě jsem"></select><small>jsem tady</small></div>
+</div></div>
+
+<main class="wrap">
+<section id="v-scan">
+  <div class="card" id="installTip" hidden>
+    <h2>Dej si appku na plochu</h2>
+    <p class="hint" style="margin-top:0">Dole v Safari klepni na <b>Sdílet</b> (čtvereček se šipkou) a vyber <b>Přidat na plochu</b>. Pak ji spouštěj z plochy, funguje i bez signálu.</p>
+  </div>
+  <button class="camtile" id="camBtn" type="button"><span class="ic"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg></span><span><b>Skenovat foťákem</b><span>Namiř na číslo setu na krabici, přečte se samo. Funguje i bez signálu.</span></span></button>
+  <div class="card scan">
+    <h2>Nebo napiš číslo či název</h2>
+    <form id="sForm">
+      <input id="sNo" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Klepni a naskenuj" aria-label="Číslo nebo název setu">
+      <div class="sprev" id="sPrev" hidden><span class="no" id="sNum"></span></div>
+      <button class="btn y" type="submit" style="margin-top:10px">Pokračovat</button>
+    </form>
+    
+    <div class="log" id="sLog"></div>
+  </div>
+  <div class="card">
+    <h2>Zadat ručně</h2>
+    <form id="manual" class="manual">
+      <select class="f" id="mType" aria-label="Typ"><option value="S">Set</option><option value="M">Figurka</option><option value="O">Jiné</option></select>
+      <input id="mNo" placeholder="Číslo setu" autocomplete="off" aria-label="Číslo">
+      <input id="mQty" type="number" min="1" value="1" inputmode="numeric" aria-label="Počet">
+      <div class="seg full" id="mCond" style="width:max-content"><button type="button" data-c="N" aria-pressed="true">Nové</button><button type="button" data-c="U" aria-pressed="false">Použité</button></div>
+      <button class="btn full" type="submit">Přidat sem</button>
+    </form>
+  </div>
+</section>
+
+<section id="v-list" hidden>
+  <div class="sum" id="sum"></div>
+  <div class="filters">
+    <input id="q" placeholder="Hledat" aria-label="Hledat">
+    <select class="f" id="fLoc" aria-label="Filtr místa"></select>
+  </div>
+  <div class="card" id="stock"></div>
+  <div class="card">
+    <h2>Soubory</h2>
+    <div style="display:grid;gap:8px">
+      <button class="btn" id="xlsBtn">Stáhnout Excel tabulku</button>
+      <button class="btn soft" id="bakBtn">Uložit zálohu</button>
+      <label class="btn soft" for="resFile">Nahrát zálohu</label>
+      <input id="resFile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p class="hint">Data jsou jen v tomhle telefonu. Jednou týdně si ulož zálohu (uloží se do Souborů) a pošli ji Claudovi, doplní podrobnosti a porovná sklad s BrickLinkem.</p>
+    <div id="resBox" hidden style="margin-top:10px"><p id="resInfo" class="warn"></p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" id="resYes">Nahrát</button><button class="btn soft" id="resNo">Zrušit</button></div></div>
+  </div>
+</section>
+
+<section id="v-locs" hidden>
+  <div class="card">
+    <h2>Nové místo</h2>
+    <form id="locForm" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px">
+      <input id="locName" placeholder="Např. SK-A2" aria-label="Název místa">
+      <button class="btn" type="submit" style="width:auto">Přidat</button>
+    </form>
+    <p class="hint">Krátké názvy, jak je chceš vidět v BrickLinku na pick listu: „SK-A2“, „Postel“, „Skříň L“.</p>
+  </div>
+  <div class="card" id="locList"></div>
+</section>
+</main>
+<nav class="tabs" role="tablist"><div class="wrap">
+  <button role="tab" id="t-scan" aria-selected="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Naskladnit</button>
+  <button role="tab" id="t-list" aria-selected="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>Sklad</button>
+  <button role="tab" id="t-locs" aria-selected="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s7-7.5 7-12a7 7 0 0 0-14 0c0 4.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Místa</button>
+</div></nav>
+<div class="toast" id="toast" hidden role="status"></div>
+<div class="veil" id="veil" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shNo">
+  <div class="shTop"><span class="tag" id="shTag"></span><button class="lnk g" id="shCancel" type="button">Zrušit</button></div>
+  <div class="shNo" id="shNo"></div>
+  <div class="shName" id="shName"></div>
+  <input class="shFix" id="shFix" aria-label="Opravit číslo nebo název" autocomplete="off" autocorrect="off" spellcheck="false">
+  <div class="qbig"><button type="button" id="shMinus" aria-label="Ubrat">−</button><input id="shQty" type="number" inputmode="numeric" min="1" value="1" aria-label="Počet kusů"><button type="button" id="shPlus" aria-label="Přidat kus">+</button></div>
+  <div class="quick" id="shQuick"><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">5</button><button type="button">10</button></div>
+  <div class="seg" id="shCond" style="width:max-content;margin-top:10px"><button type="button" data-c="N" aria-pressed="true">Nové</button><button type="button" data-c="U" aria-pressed="false">Použité</button></div>
+  <button class="btn y shAdd" id="shAdd" type="button">Přidat</button>
+</div></div>
+<div class="scanner" id="scanner" hidden>
+  <video id="vid" playsinline muted autoplay></video>
+  <div class="top"><b id="scLoc"></b><button class="x" id="scClose" type="button">Hotovo</button></div>
+  <div class="guide" id="guide"></div>
+  <div class="msg" id="scMsg">Namiř na číslo setu, ať je v rámečku</div>
+  <div class="read"><div class="no" id="scNo"></div><div class="hint" id="scHint"></div></div>
+</div>
+<script src="ocr/tesseract.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
