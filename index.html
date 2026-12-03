@@ -138,14 +138,19 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:inheri
 .camtile .ic{width:64px;height:64px;border-radius:18px;background:#111;color:var(--yel);display:grid;place-items:center;flex:none}
 .camtile b{display:block;font:800 22px system-ui;letter-spacing:-.02em}
 .camtile span{font-size:14px;opacity:.75}
-.scanner{position:fixed;inset:0;z-index:15;background:#000;color:#fff;display:flex;flex-direction:column}
+.scanner{position:fixed;inset:0;z-index:15;overflow:hidden;background:#000;color:#fff;display:flex;flex-direction:column}
 .scanner video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .scanner .top{position:relative;display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;background:linear-gradient(rgba(0,0,0,.6),transparent)}
 .scanner .top b{font:700 17px system-ui}
 .scanner .x{border:0;background:rgba(255,255,255,.18);color:#fff;border-radius:999px;min-height:40px;padding:0 16px;font:600 15px system-ui}
-.guide{position:absolute;left:8%;right:8%;top:38%;height:18%;border:3px solid var(--yel);border-radius:16px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
+.guide{position:absolute;left:12%;right:12%;top:40%;height:10%;border:3px solid var(--yel);border-radius:16px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
 .guide.hit{border-color:#30d158}
-.scanner .msg{position:absolute;left:16px;right:16px;top:calc(56% + 16px);text-align:center;font:600 16px system-ui}
+.scanner video{transform-origin:50% 45%;transition:transform .2s}
+.scanner .tools{position:absolute;left:0;right:0;top:calc(50% + 64px);display:flex;justify-content:center;gap:12px}
+.scanner .tools button{border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:999px;min-width:64px;min-height:48px;padding:0 18px;font:700 17px system-ui}
+.phit img{width:52px;height:52px;object-fit:cover;border-radius:10px;flex:none;background:#0002}
+.scanner .tools button.on{background:var(--yel);color:#000}
+.scanner .msg{position:absolute;left:16px;right:16px;top:calc(40% - 44px);text-align:center;font:600 16px system-ui}
 .scanner .read{position:absolute;left:16px;right:16px;bottom:calc(28px + env(safe-area-inset-bottom,0px));text-align:center}
 .scanner .read .no{font:800 44px system-ui;letter-spacing:-.02em;color:#fff;min-height:52px}
 .scanner .read .hint{color:rgba(255,255,255,.7)}
@@ -164,6 +169,19 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:inheri
     <p class="hint" style="margin-top:0">Dole v Safari klepni na <b>Sdílet</b> (čtvereček se šipkou) a vyber <b>Přidat na plochu</b>. Pak ji spouštěj z plochy, funguje i bez signálu.</p>
   </div>
   <button class="camtile" id="camBtn" type="button"><span class="ic"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg></span><span><b>Skenovat foťákem</b><span>Namiř na číslo setu na krabici, přečte se samo. Funguje i bez signálu.</span></span></button>
+  <button class="camtile" id="phBtn" type="button" style="margin-top:10px"><span class="ic"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span><b>Vyfotit pro Clauda</b><span>Na krabici není jasné číslo? Vyfoť ji a zadej počet. Claude ji dohledá později.</span></span></button>
+  <input type="file" id="phFile" accept="image/*" capture="environment" hidden>
+  <div class="card" id="phCard" hidden>
+    <h2>Fotky pro Clauda</h2>
+    <p class="hint" style="margin-top:0" id="phCount"></p>
+    <div class="log" id="phList"></div>
+    <button class="btn y" id="phSend" type="button" style="margin-top:10px">1. Poslat fotky Claudovi</button>
+    <button class="btn" id="phPasteBtn" type="button" style="margin-top:8px">2. Vložit odpověď od Clauda</button>
+    <div id="phPasteBox" hidden style="margin-top:10px">
+      <textarea id="phText" rows="6" placeholder="Sem vlož odpověď od Clauda (řádky jako #12 10294 Název)" style="width:100%;box-sizing:border-box;font:16px system-ui;padding:10px;border-radius:12px;border:1px solid var(--line,#ccc)"></textarea>
+      <button class="btn y" id="phApply" type="button" style="margin-top:8px">Přidat do skladu</button>
+    </div>
+  </div>
   <div class="card scan">
     <h2>Nebo napiš číslo či název</h2>
     <form id="sForm">
@@ -227,6 +245,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:inheri
 <div class="veil" id="veil" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shNo">
   <div class="shTop"><span class="tag" id="shTag"></span><button class="lnk g" id="shCancel" type="button">Zrušit</button></div>
   <div class="shNo" id="shNo"></div>
+  <img id="shPic" hidden alt="" style="display:block;max-width:100%;max-height:28vh;margin:8px auto;border-radius:12px">
   <div class="shName" id="shName"></div>
   <input class="shFix" id="shFix" aria-label="Opravit číslo nebo název" autocomplete="off" autocorrect="off" spellcheck="false">
   <div class="qbig"><button type="button" id="shMinus" aria-label="Ubrat">−</button><input id="shQty" type="number" inputmode="numeric" min="1" value="1" aria-label="Počet kusů"><button type="button" id="shPlus" aria-label="Přidat kus">+</button></div>
@@ -238,7 +257,8 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:inheri
   <video id="vid" playsinline muted autoplay></video>
   <div class="top"><b id="scLoc"></b><button class="x" id="scClose" type="button">Hotovo</button></div>
   <div class="guide" id="guide"></div>
-  <div class="msg" id="scMsg">Namiř na číslo setu, ať je v rámečku</div>
+  <div class="msg" id="scMsg">Dej číslo setu do rámečku</div>
+  <div class="tools"><button type="button" id="scZoom">1×</button><button type="button" id="scShot">Vyfotit</button><button type="button" id="scTorch" hidden>Světlo</button></div>
   <div class="read"><div class="no" id="scNo"></div><div class="hint" id="scHint"></div></div>
 </div>
 <script src="ocr/tesseract.min.js"></script>

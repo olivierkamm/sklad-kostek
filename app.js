@@ -68,7 +68,7 @@ let scanned=[];
 function renderLog(){
   $('sLog').innerHTML=scanned.slice(-8).reverse().map((x,i)=>`<div class="it"><span class="no" style="font-size:17px">${x.q}×</span><span class="nm" style="color:var(--ink)">${esc(isTmp(x.no)?x.name:x.no)} <span style="color:var(--soft)">· ${esc(locName(x.loc))}${x.cond==='U'?' · použité':''}</span></span>${x.undone?'<span class="hint" style="margin:0">vráceno</span>':`<button class="lnk g" data-undo="${scanned.length-1-i}">Zpět</button>`}</div>`).join('');
 }
-function renderAll(){renderPill();renderLocs();renderStock();renderLog()}
+function renderAll(){renderPill();renderLocs();renderStock();renderLog();renderPhotos()}
 
 /* scanning: iPhone "Skenovat text" fills the field, the sheet asks how many */
 function parseNo(raw){
@@ -88,7 +88,9 @@ function classify(raw){
 }
 let sh=null,shCondV='N',lastLen=0;
 function openSheet(c){
-  sh=c;$('veil').hidden=false;
+  sh=c;$('veil').hidden=false;$('shFix').hidden=!!c.photo;$('shPic').hidden=!c.photo;
+  if(c.photo){$('shTag').textContent='Fotka · číslo dohledá Claude';$('shTag').className='tag newtag';$('shNo').textContent='Fotka č. '+c.id;$('shNo').className='shNo txt';
+    $('shName').textContent='Zadej počet. Uloží se v telefonu i bez signálu.';$('shPic').src=c.url;setQty(1);return}
   $('shTag').textContent=c.tmp?'Název · číslo doplníme':'Set';$('shTag').className='tag'+(c.tmp?' newtag':' y');
   $('shNo').textContent=c.tmp?c.name:c.no;$('shNo').className='shNo'+(c.tmp?' txt':'');
   const have=S.items.filter(i=>i.no===c.no).reduce((a,i)=>a+i.qty,0);
@@ -96,7 +98,7 @@ function openSheet(c){
   $('shFix').value=c.tmp?c.name:c.no.replace(/-1$/,'');
   setQty(1);
 }
-function closeSheet(){sh=null;$('veil').hidden=true;$('sNo').value='';lastLen=0;$('sPrev').hidden=true}
+function closeSheet(){if(sh&&sh.url)URL.revokeObjectURL(sh.url);sh=null;$('veil').hidden=true;$('sNo').value='';lastLen=0;$('sPrev').hidden=true}
 function setQty(q){q=Math.max(1,Math.min(999,parseInt(q)||1));$('shQty').value=q;[...$('shQuick').children].forEach(b=>b.setAttribute('aria-pressed',+b.textContent===q));$('shAdd').textContent=`Přidat ${q} ks do ${locName(cur)}`}
 $('shMinus').onclick=()=>setQty(+$('shQty').value-1);$('shPlus').onclick=()=>setQty(+$('shQty').value+1);
 $('shQuick').onclick=e=>{const b=e.target.closest('button');if(b)setQty(b.textContent)};
@@ -107,6 +109,7 @@ $('shCancel').onclick=()=>{closeSheet();if(fromCam)backToCam();else $('sNo').foc
 $('veil').onclick=e=>{if(e.target===$('veil')){closeSheet();if(fromCam)backToCam()}};
 function addFromSheet(){
   if(!sh)return;if(!cur){toast('Nejdřív přidej místo v záložce Místa.',true);return}
+  if(sh.photo){const c=sh,q=Math.max(1,parseInt($('shQty').value)||1);closeSheet();savePhoto(c,q,shCondV,cur);setTimeout(backToCam,350);return}
   const c=sh,q=Math.max(1,parseInt($('shQty').value)||1),cond=shCondV;
   closeSheet();if(!fromCam)$('sNo').focus();
   addQty('S',c.no,cond,cur,q,c.name||'');if(fromCam)justAdded=c.no;setTimeout(backToCam,350);
@@ -123,20 +126,33 @@ $('sForm').onsubmit=e=>{e.preventDefault();const c=classify($('sNo').value);
 $('sLog').onclick=e=>{const b=e.target.closest('button[data-undo]');if(!b)return;const x=scanned[+b.dataset.undo];if(!x||x.undone)return;x.undone=true;addQty('S',x.no,x.cond,x.loc,-x.q,'');toast(`Vráceno ${x.q}× ${isTmp(x.no)?x.name:x.no}`)};
 
 /* camera scanner: live camera + OCR on the phone (works offline, nothing is sent anywhere) */
-let justAdded='',ocr=null,ocrP=null,stream=null,scanning=false,fromCam=false,lastHit='',hits=0,busy=false;
+let justAdded='',ocr=null,ocrP=null,stream=null,scanning=false,fromCam=false,lastHit='',hits=0,busy=false,frame=0,zoomI=0,torchOn=false;
 function getOcr(){
   if(ocr)return Promise.resolve(ocr);
   if(!ocrP)ocrP=(async()=>{
     const w=await Tesseract.createWorker('eng',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/',langPath:'ocr',gzip:true,workerBlobURL:false,cacheMethod:'none'});
-    await w.setParameters({tessedit_char_whitelist:'0123456789-',tessedit_pageseg_mode:'6'});
+    await w.setParameters({tessedit_char_whitelist:'0123456789-',tessedit_pageseg_mode:'7',classify_bln_numeric_mode:'1'});
     ocr=w;return w})().catch(e=>{ocrP=null;throw e});
   return ocrP;
 }
+/* warm the reader up in the background so the camera starts reading at once */
+setTimeout(()=>{getOcr().catch(()=>{})},1500);
+function camTrack(){return stream&&stream.getVideoTracks()[0]}
+function zoomSteps(){const t=camTrack(),c=t&&t.getCapabilities?t.getCapabilities():{};
+  if(c.zoom&&c.zoom.max>1){const lo=Math.max(1,c.zoom.min||1),hi=c.zoom.max;return{hw:true,z:[lo,Math.min(hi,2),Math.min(hi,3)].filter((v,i,a)=>a.indexOf(v)===i)}}
+  return{hw:false,z:[1,2,3]}}
+async function setZoom(i){const s=zoomSteps();zoomI=i%s.z.length;const z=s.z[zoomI],v=$('vid');
+  if(s.hw){v.style.transform='';try{await camTrack().applyConstraints({advanced:[{zoom:z}]})}catch(e){}}
+  else v.style.transform=z>1?`scale(${z})`:'';
+  $('scZoom').textContent=(s.hw?z/s.z[0]:z).toFixed(0)+'×'}
 async function openScanner(){
   if(!cur){toast('Nejdřív přidej místo v záložce Místa.',true);return}
   $('scanner').hidden=false;$('scLoc').textContent='Místo: '+locName(cur);$('scNo').textContent='';$('scHint').textContent='Připravuji čtečku…';$('guide').className='guide';
   try{
-    if(!stream||!stream.active){stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});$('vid').srcObject=stream}
+    if(!stream||!stream.active){stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}},audio:false});$('vid').srcObject=stream;
+      const t=camTrack(),c=t.getCapabilities?t.getCapabilities():{};
+      try{if((c.focusMode||[]).includes('continuous'))await t.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
+      $('scTorch').hidden=!c.torch;torchOn=false;$('scTorch').classList.remove('on');setZoom(zoomI)}
     await $('vid').play().catch(()=>{});
   }catch(e){closeScanner();toast('Foťák se nepodařilo zapnout. Povol přístup ke kameře v Nastavení → Safari → Kamera.',true);return}
   try{await getOcr()}catch(e){closeScanner();toast('Čtečka se nenačetla. Otevři appku jednou se signálem.',true);return}
@@ -146,40 +162,59 @@ function stopCam(){scanning=false;if(stream){stream.getTracks().forEach(t=>t.sto
 function closeScanner(){scanning=false;fromCam=false;$('scanner').hidden=true;stopCam()}
 $('scClose').onclick=closeScanner;
 $('camBtn').onclick=openScanner;
+$('scZoom').onclick=()=>setZoom(zoomI+1);
+$('scTorch').onclick=async()=>{torchOn=!torchOn;try{await camTrack().applyConstraints({advanced:[{torch:torchOn}]})}catch(e){torchOn=false}$('scTorch').classList.toggle('on',torchOn)};
+/* clean up the cut-out for the reader: grey, stretch contrast, light text on dark -> flip, black/white */
+function prep(src,sx,sy,sw,sh,h,bin){
+  const k=Math.min(4,h/sh,2400/sw),W=Math.max(1,Math.round(sw*k)),H=Math.max(1,Math.round(sh*k)),P=12;
+  const c=document.createElement('canvas');c.width=W+2*P;c.height=H+2*P;
+  const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(src,sx,sy,sw,sh,P,P,W,H);
+  const d=x.getImageData(P,P,W,H),p=d.data,n=W*H,g=new Uint8Array(n),hist=new Uint32Array(256);
+  const g0=new Uint8Array(n);for(let i=0,j=0;j<n;i+=4,j++)g0[j]=(77*p[i]+150*p[i+1]+29*p[i+2])>>8;
+  for(let y=0;y<H;y++)for(let X=0;X<W;X++){const j=y*W+X;let sm=0,cn=0;for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=H)continue;for(let dx=-1;dx<=1;dx++){const xx=X+dx;if(xx<0||xx>=W)continue;sm+=g0[yy*W+xx];cn++}}const l=(sm/cn)|0;g[j]=l;hist[l]++}
+  let lo=0,hi=255,acc=0;for(;lo<255;lo++){acc+=hist[lo];if(acc>n*.003)break}acc=0;for(;hi>0;hi--){acc+=hist[hi];if(acc>n*.003)break}
+  /* background = the most common tone; text = whichever side reaches further from it. Cut halfway between. */
+  let med=0;acc=0;for(;med<255;med++){acc+=hist[med];if(acc>=n/2)break}
+  const bright=(hi-med)>(med-lo),ext=bright?hi:lo,th=(med+ext)/2;
+  if(Math.abs(ext-med)<28)return null; /* nothing with contrast in the box */
+  const rng=Math.max(1,Math.abs(ext-med));
+  for(let i=0,j=0;j<n;i+=4,j++){const t=bright?g[j]-med:med-g[j];const v=bin?(t>rng/2?0:255):Math.max(0,Math.min(255,255-t*255/rng));p[i]=p[i+1]=p[i+2]=v}
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.putImageData(d,P,P);return c;
+}
+const VARIANTS=[[120,true],[220,false],[220,true]];
 function grab(){
   const v=$('vid'),vw=v.videoWidth,vh=v.videoHeight;if(!vw)return null;
-  /* map the on-screen guide box to video pixels (object-fit: cover) */
+  /* map the on-screen guide box to video pixels (object-fit: cover, plus any zoom) */
   const r=v.getBoundingClientRect(),g=$('guide').getBoundingClientRect(),sc=Math.max(r.width/vw,r.height/vh),ox=(r.width-vw*sc)/2,oy=(r.height-vh*sc)/2;
   const sx=Math.max(0,(g.left-r.left-ox)/sc),sy=Math.max(0,(g.top-r.top-oy)/sc),sw=Math.min(vw-sx,g.width/sc),shh=Math.min(vh-sy,g.height/sc);
-  const k=Math.min(2,800/sw,240/shh),c=document.createElement('canvas');c.width=Math.round(sw*k);c.height=Math.round(shh*k);
-  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(v,sx,sy,sw,shh,0,0,c.width,c.height);
-  const d=x.getImageData(0,0,c.width,c.height),p=d.data;
-  for(let i=0;i<p.length;i+=4){const l=.299*p[i]+.587*p[i+1]+.114*p[i+2];p[i]=p[i+1]=p[i+2]=l}
-  x.putImageData(d,0,0);return c;
+  const [h,bin]=VARIANTS[frame++%VARIANTS.length];
+  return prep(v,sx,sy,sw,shh,h,bin);
 }
 async function loop(){
   while(scanning){
     if(busy||document.hidden){await new Promise(r=>setTimeout(r,200));continue}
-    const c=grab();if(!c){await new Promise(r=>setTimeout(r,200));continue}
+    const c=grab();if(!c){await new Promise(r=>setTimeout(r,120));continue}
     busy=true;let txt='';
     try{const r=await ocr.recognize(c);txt=r.data.text||''}catch(e){}
     busy=false;if(!scanning)break;
     const no=parseNo(txt.replace(/\s+/g,' '));
-    if(no&&no===justAdded){$('scNo').textContent='';$('scHint').textContent=`${no} přidáno. Namiř na další krabici.`;await new Promise(r=>setTimeout(r,150));continue}
+    if(no&&no===justAdded){$('scNo').textContent='';$('scHint').textContent=`${no} přidáno. Namiř na další krabici.`;await new Promise(r=>setTimeout(r,100));continue}
     if(!no)justAdded='';
     if(no&&/^\d{4,7}-\d+$/.test(no)){
       $('scNo').textContent=no;
       if(no===lastHit)hits++;else{lastHit=no;hits=1}
-      if(hits>=2){$('guide').className='guide hit';try{navigator.vibrate?.(60)}catch(e){}scanning=false;fromCam=true;
-        await new Promise(r=>setTimeout(r,250));
+      /* a set already in the stock needs one read, a new number two matching reads */
+      const known=S.items.some(i=>i.no===no);
+      if(hits>=2||known){$('guide').className='guide hit';try{navigator.vibrate?.(60)}catch(e){}scanning=false;fromCam=true;
+        await new Promise(r=>setTimeout(r,200));
         const c2=classify(no);openSheet(c2);return}
       $('scHint').textContent='Drž chvilku…';
-    }else{$('scHint').textContent=txt.trim()?'Číslo zatím nečtu, přibliž se':'';}
-    await new Promise(r=>setTimeout(r,120));
+    }else{$('scHint').textContent=txt.trim()?'Číslo zatím nečtu. Přibliž se nebo klepni na 2×':'';}
+    await new Promise(r=>setTimeout(r,60));
   }
 }
 function backToCam(){if(fromCam&&!$('scanner').hidden){lastHit='';hits=0;$('scNo').textContent='';$('guide').className='guide';$('scLoc').textContent='Místo: '+locName(cur);scanning=true;loop()}}
-window.__scan={grab:()=>grab(),getOcr};
+window.__scan={grab:()=>grab(),getOcr,prep,parseNo};
 
 /* manual */
 let mCond='N';
@@ -204,6 +239,49 @@ $('locList').onclick=e=>{const b=e.target.closest('button');if(!b)return;
     const f=box.querySelector('form'),inp=f.querySelector('input');inp.value=l.name;inp.focus();
     f.onsubmit=ev=>{ev.preventDefault();const v=inp.value.trim();if(v)l.name=v;save();renderAll()}}
 };
+
+/* photo queue: photograph a box + count offline, Claude identifies the sets later */
+const photoFiles=new Map();
+function toCanvas(src,w,h){const k=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c}
+function askPhoto(canvas){if(!cur){toast('Nejdřív přidej místo v záložce Místa.',true);return}
+  const id=(S.photoSeq||0)+1;canvas.toBlob(b=>{openSheet({photo:true,id,canvas,url:URL.createObjectURL(b)})},'image/jpeg',.6)}
+function savePhoto(c,q,cond,loc){
+  const src=c.canvas,W=src.width,bar=Math.max(56,Math.round(src.height*.08)),out=document.createElement('canvas');out.width=W;out.height=src.height+bar;
+  const x=out.getContext('2d');x.drawImage(src,0,0);x.fillStyle='#000';x.fillRect(0,src.height,W,bar);x.fillStyle='#ffd400';x.font=`700 ${Math.round(bar*.55)}px system-ui,sans-serif`;x.textBaseline='middle';
+  x.fillText(`#${c.id}   ${q}×   ${locName(loc)}   ${cond==='U'?'použité':'nové'}`,Math.round(bar*.3),src.height+bar/2);
+  out.toBlob(async b=>{try{await store.put('ph:'+c.id,b)}catch(e){toast('Fotku se nepodařilo uložit.',true);return}
+    S.photoSeq=Math.max(S.photoSeq||0,c.id);(S.photos=S.photos||[]).push({id:c.id,q,cond,loc,at:Date.now()});
+    photoFiles.set(c.id,new File([b],`krabice-${c.id}.jpg`,{type:'image/jpeg'}));save();renderAll();toast(`Fotka č. ${c.id} uložena (${q}×)`)},'image/jpeg',.82);
+}
+$('scShot').onclick=()=>{const v=$('vid');if(!v.videoWidth)return;scanning=false;fromCam=true;askPhoto(toCanvas(v,v.videoWidth,v.videoHeight))};
+$('phBtn').onclick=()=>{if(!cur){toast('Nejdřív přidej místo v záložce Místa.',true);return}$('phFile').click()};
+$('phFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{URL.revokeObjectURL(u);fromCam=false;askPhoto(toCanvas(im,im.naturalWidth,im.naturalHeight))};im.onerror=()=>toast('Fotku se nepodařilo načíst.',true);im.src=u};
+function renderPhotos(){const P=S.photos||[];$('phCard').hidden=!P.length;if(!P.length)return;
+  $('phCount').textContent=`${P.length} ${P.length===1?'fotka':P.length<5?'fotky':'fotek'} · ${P.reduce((a,p)=>a+p.q,0)} ks`;
+  $('phList').innerHTML=P.map(p=>`<div class="it phit"><img data-ph="${p.id}" alt=""><span class="nm" style="color:var(--ink)"><b>#${p.id}</b> · ${p.q}× · ${esc(locName(p.loc))}${p.cond==='U'?' · použité':''}</span><button class="lnk" data-phdel="${p.id}">Smazat</button></div>`).join('');
+  $('phList').querySelectorAll('img[data-ph]').forEach(async im=>{const id=+im.dataset.ph;let f=photoFiles.get(id);
+    if(!f){try{const b=await store.get('ph:'+id);if(b){f=new File([b],`krabice-${id}.jpg`,{type:'image/jpeg'});photoFiles.set(id,f)}}catch(e){}}
+    if(f)im.src=URL.createObjectURL(f)});
+}
+$('phList').onclick=async e=>{const b=e.target.closest('button[data-phdel]');if(!b)return;const id=+b.dataset.phdel;
+  if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Opravdu smazat?';return}
+  S.photos=(S.photos||[]).filter(p=>p.id!==id);photoFiles.delete(id);save();renderAll();try{await store.put('ph:'+id,null)}catch(x){}};
+$('phSend').onclick=async()=>{const files=(S.photos||[]).map(p=>photoFiles.get(p.id)).filter(Boolean);
+  if(!files.length){toast('Fotky se ještě načítají, zkus to za chvilku.',true);return}
+  if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files})}catch(e){}return}
+  files.forEach((f,i)=>setTimeout(()=>download(f,f.name),i*400))};
+$('phPasteBtn').onclick=()=>{$('phPasteBox').hidden=!$('phPasteBox').hidden;if(!$('phPasteBox').hidden)$('phText').focus()};
+function parseReply(t){const out=[];for(const line of String(t).split(/\n/)){
+  const m=line.match(/#\s*(\d+)\D*?(\b\d{3,7}(?:-\d{1,2})?\b)(.*)$/);if(!m)continue;
+  out.push({id:+m[1],no:normNo('S',m[2]),name:m[3].replace(/^[\s\-–—:·|,]+/,'').replace(/\*+/g,'').trim().slice(0,120)})}return out}
+$('phApply').onclick=async()=>{const rows=parseReply($('phText').value),P=S.photos||[];let n=0,ks=0;const done=new Set();
+  for(const r of rows){const p=P.find(x=>x.id===r.id);if(!p)continue;addQty('S',r.no,p.cond,p.loc,p.q,r.name);done.add(p.id);n++;ks+=p.q}
+  if(!n){toast('V textu jsem nenašel žádné řádky jako „#12 10294 Název“.',true);return}
+  S.photos=P.filter(p=>!done.has(p.id));for(const id of done){photoFiles.delete(id);try{await store.put('ph:'+id,null)}catch(e){}}
+  $('phText').value='';$('phPasteBox').hidden=true;save();renderAll();
+  toast(`Přidáno ${ks} ks (${n} ${n===1?'set':n<5?'sety':'setů'})${S.photos.length?`, ${S.photos.length} fotek zbývá`:''}`)};
+window.__photo={parseReply};
 
 /* files: Excel table, backup and restore */
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
@@ -253,7 +331,7 @@ $('resNo').onclick=()=>{pendingRestore=null;$('resBox').hidden=true};
 /* start */
 (async()=>{
   try{const s=await store.get('state');if(s)S=s;else{const c=localStorage.getItem('state-copy');if(c)S=JSON.parse(c)}}catch(e){}
-  S.items=S.items||[];S.locs=S.locs||[];renderAll();
+  S.items=S.items||[];S.locs=S.locs||[];S.photos=S.photos||[];renderAll();
   try{navigator.storage?.persist?.()}catch(e){}
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   $('installTip').hidden=!!standalone;
