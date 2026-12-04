@@ -5,6 +5,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const TYPES={S:'Set',M:'Figurka',G:'Gear',B:'Kniha',O:'Jiné'};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const normNo=(t,no)=>{no=String(no||'').trim().replace(/\s+/g,'');if(t==='S'&&/^\d+$/.test(no))no+='-1';return t==='M'?no.toLowerCase():no};
+const CONDS={N:'nové',U:'použité',O:'otevřené'},condOf=c=>CONDS[c]?c:'N';
+const natCmp=(a,b)=>String(a).localeCompare(String(b),'cs',{numeric:true,sensitivity:'base'});
 const isTmp=no=>String(no).startsWith('N:');
 const tmpNo=name=>'N:'+String(name).toLowerCase().replace(/\s+/g,' ').trim().slice(0,80);
 const keyOf=(t,no,c,l)=>`${t}|${no}|${c}|${l}`;
@@ -30,6 +32,8 @@ function addQty(type,no,cond,loc,d,name,extra){
   save();renderAll();
 }
 
+function addNote(type,no,cond,loc,note){note=String(note||'').trim();if(!note)return;const it=S.items.find(i=>i.id===keyOf(type,no,cond,loc));if(!it)return;
+  const have=(it.note||'').split(/;\s*/).filter(Boolean);if(!have.some(h=>h.toLowerCase()===note.toLowerCase()))have.push(note);it.note=have.join('; ').slice(0,250);save();renderAll()}
 /* tabs */
 const views=['scan','list','locs'];
 views.forEach(v=>$('t-'+v).onclick=()=>{views.forEach(x=>{$('v-'+x).hidden=x!==v;$('t-'+x).setAttribute('aria-selected',x===v)});scrollTo(0,0)});
@@ -41,12 +45,13 @@ function renderPill(){
   $('netT').textContent=old?(days===null?'Bez zálohy':`Záloha před ${days} dny`):`${total} ks v telefonu`;
 }
 function renderLocs(){
-  const opts=S.locs.map(l=>`<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
-  if(!S.locs.some(l=>l.id===cur))cur=S.locs[0]?.id||'';
+  const sortedLocs=[...S.locs].sort((a,b)=>natCmp(a.name,b.name));
+  const opts=sortedLocs.map(l=>`<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
+  if(!S.locs.some(l=>l.id===cur))cur=sortedLocs[0]?.id||'';
   $('curLoc').innerHTML=S.locs.length?opts:'<option value="">Přidej místo v záložce Místa</option>';$('curLoc').value=cur;
   const f=$('fLoc').value;$('fLoc').innerHTML='<option value="">Všechna místa</option>'+opts;$('fLoc').value=S.locs.some(l=>l.id===f)?f:'';
   const cnt={};S.items.forEach(i=>cnt[i.loc]=(cnt[i.loc]||0)+i.qty);
-  $('locList').innerHTML=S.locs.length?`<h2>Místa</h2>`+S.locs.map(l=>`<div class="it"><div class="locline"><span class="nm">${esc(l.name)}</span><span class="cnt">${cnt[l.id]||0}</span><span class="hint" style="margin:0">ks</span></div>
+  $('locList').innerHTML=S.locs.length?`<h2>Místa</h2>`+sortedLocs.map(l=>`<div class="it"><div class="locline"><span class="nm">${esc(l.name)}</span><span class="cnt">${cnt[l.id]||0}</span><span class="hint" style="margin:0">ks</span></div>
     <div class="row" style="gap:0;margin-left:-6px"><button class="lnk g" data-ren="${esc(l.id)}">Přejmenovat</button>${cnt[l.id]?'':`<button class="lnk" data-del="${esc(l.id)}">Smazat</button>`}</div></div>`).join('')
     :`<div class="empty"><b style="color:var(--ink)">Zatím žádná místa</b><br>Klepni pro rychlé přidání:<div class="chips">${['SK-A','SK-B','Postel','Skříň','Jiná adresa'].map(p=>`<button data-preset="${esc(p)}">${esc(p)}</button>`).join('')}</div></div>`;
 }
@@ -59,14 +64,14 @@ function renderStock(){
   if(fl)list=list.filter(x=>x.rows.some(r=>r.loc===fl));
   if(q)list=list.filter(x=>(x.no+' '+x.name).toLowerCase().includes(q));
   list.sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
-  $('stock').innerHTML=list.length?list.map(x=>`<div class="it"><div class="row"><span class="no">${esc(isTmp(x.no)?'bez čísla':x.no)}</span><span class="tag${x.rows.length>1?' y':''}">${esc(TYPES[x.type]||x.type)} · ${x.cond==='U'?'použité':'nové'}</span><span class="cnt r">${x.rows.reduce((a,r)=>a+r.qty,0)}×</span></div>
+  $('stock').innerHTML=list.length?list.map(x=>`<div class="it"><div class="row"><span class="no">${esc(isTmp(x.no)?'bez čísla':x.no)}</span><span class="tag${x.rows.length>1?' y':''}">${esc(TYPES[x.type]||x.type)} · ${CONDS[x.cond]||'nové'}</span><span class="cnt r">${x.rows.reduce((a,r)=>a+r.qty,0)}×</span></div>
     ${x.name||x.theme?`<div class="nm">${esc([x.name,x.theme,x.year].filter(Boolean).join(' · '))}${isTmp(x.no)?' · číslo doplníme':''}</div>`:''}
-    ${x.rows.map(r=>`<div class="lrow"><span>${esc(locName(r.loc))}</span><div class="step"><button data-inc="${esc(r.id)}" data-d="-1" aria-label="Ubrat">−</button><b>${r.qty}</b><button data-inc="${esc(r.id)}" data-d="1" aria-label="Přidat">+</button></div></div>`).join('')}</div>`).join('')
+    ${x.rows.sort((a,b)=>natCmp(locName(a.loc),locName(b.loc))).map(r=>`<div class="lrow"><span>${esc(locName(r.loc))}${r.note?`<br><small style="color:var(--soft)">${esc(r.note)}</small>`:''}</span><div class="step"><button data-inc="${esc(r.id)}" data-d="-1" aria-label="Ubrat">−</button><b>${r.qty}</b><button data-inc="${esc(r.id)}" data-d="1" aria-label="Přidat">+</button></div></div>`).join('')}</div>`).join('')
     :`<div class="empty">${S.items.length?'Nic neodpovídá hledání.':'Sklad je zatím prázdný. Začni v záložce Naskladnit.'}</div>`;
 }
 let scanned=[];
 function renderLog(){
-  $('sLog').innerHTML=scanned.slice(-8).reverse().map((x,i)=>`<div class="it"><span class="no" style="font-size:17px">${x.q}×</span><span class="nm" style="color:var(--ink)">${esc(isTmp(x.no)?x.name:x.no)} <span style="color:var(--soft)">· ${esc(locName(x.loc))}${x.cond==='U'?' · použité':''}</span></span>${x.undone?'<span class="hint" style="margin:0">vráceno</span>':`<button class="lnk g" data-undo="${scanned.length-1-i}">Zpět</button>`}</div>`).join('');
+  $('sLog').innerHTML=scanned.slice(-8).reverse().map((x,i)=>`<div class="it"><span class="no" style="font-size:17px">${x.q}×</span><span class="nm" style="color:var(--ink)">${esc(isTmp(x.no)?x.name:x.no)} <span style="color:var(--soft)">· ${esc(locName(x.loc))}${x.cond!=='N'&&CONDS[x.cond]?' · '+CONDS[x.cond]:''}${x.note?' · '+esc(x.note):''}</span></span>${x.undone?'<span class="hint" style="margin:0">vráceno</span>':`<button class="lnk g" data-undo="${scanned.length-1-i}">Zpět</button>`}</div>`).join('');
 }
 function renderAll(){renderPill();renderLocs();renderStock();renderLog();renderPhotos()}
 
@@ -88,7 +93,7 @@ function classify(raw){
 }
 let sh=null,shCondV='N',lastLen=0;
 function openSheet(c){
-  sh=c;$('veil').hidden=false;$('shFix').hidden=!!c.photo;$('shPic').hidden=!c.photo;
+  sh=c;$('veil').hidden=false;setCond('N');$('shNote').value='';$('shFix').hidden=!!c.photo;$('shPic').hidden=!c.photo;
   if(c.photo){$('shTag').textContent='Fotka · číslo dohledá Claude';$('shTag').className='tag newtag';$('shNo').textContent='Fotka č. '+c.id;$('shNo').className='shNo txt';
     $('shName').textContent='Zadej počet. Uloží se v telefonu i bez signálu.';$('shPic').src=c.url;setQty(1);return}
   $('shTag').textContent=c.tmp?'Název · číslo doplníme':'Set';$('shTag').className='tag'+(c.tmp?' newtag':' y');
@@ -103,16 +108,18 @@ function setQty(q){q=Math.max(1,Math.min(999,parseInt(q)||1));$('shQty').value=q
 $('shMinus').onclick=()=>setQty(+$('shQty').value-1);$('shPlus').onclick=()=>setQty(+$('shQty').value+1);
 $('shQuick').onclick=e=>{const b=e.target.closest('button');if(b)setQty(b.textContent)};
 $('shQty').oninput=()=>setQty($('shQty').value);
-$('shCond').onclick=e=>{const b=e.target.closest('button');if(!b)return;shCondV=b.dataset.c;[...$('shCond').children].forEach(x=>x.setAttribute('aria-pressed',x===b))};
+function setCond(c){shCondV=c;[...$('shCond').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.c===c))}
+$('shCond').onclick=e=>{const b=e.target.closest('button');if(b)setCond(b.dataset.c)};
+$('shNoteChips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=$('shNote').value.trim();$('shNote').value=v?(v.includes(b.textContent)?v:v+', '+b.textContent):b.textContent};
 $('shFix').onchange=()=>{const c=classify($('shFix').value);if(c)openSheet(c)};
 $('shCancel').onclick=()=>{closeSheet();if(fromCam)backToCam();else $('sNo').focus()};
 $('veil').onclick=e=>{if(e.target===$('veil')){closeSheet();if(fromCam)backToCam()}};
 function addFromSheet(){
   if(!sh)return;if(!cur){toast('Nejdřív přidej místo v záložce Místa.',true);return}
-  if(sh.photo){const c=sh,q=Math.max(1,parseInt($('shQty').value)||1);closeSheet();savePhoto(c,q,shCondV,cur);setTimeout(backToCam,350);return}
-  const c=sh,q=Math.max(1,parseInt($('shQty').value)||1),cond=shCondV;
+  if(sh.photo){const c=sh,q=Math.max(1,parseInt($('shQty').value)||1),note=$('shNote').value.trim();closeSheet();savePhoto(c,q,shCondV,cur,note);setTimeout(backToCam,350);return}
+  const c=sh,q=Math.max(1,parseInt($('shQty').value)||1),cond=shCondV,note=$('shNote').value.trim();
   closeSheet();if(!fromCam)$('sNo').focus();
-  addQty('S',c.no,cond,cur,q,c.name||'');if(fromCam)justAdded=c.no;setTimeout(backToCam,350);
+  addQty('S',c.no,cond,cur,q,c.name||'');addNote('S',c.no,cond,cur,note);if(fromCam)justAdded=c.no;setTimeout(backToCam,350);
   scanned.push({no:c.no,name:c.name,q,loc:cur,cond});renderLog();
   toast(`Přidáno ${q}× ${c.tmp?c.name:c.no}`);
 }
@@ -170,15 +177,23 @@ function prep(src,sx,sy,sw,sh,h,bin){
   const c=document.createElement('canvas');c.width=W+2*P;c.height=H+2*P;
   const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(src,sx,sy,sw,sh,P,P,W,H);
   const d=x.getImageData(P,P,W,H),p=d.data,n=W*H,g=new Uint8Array(n),hist=new Uint32Array(256);
-  const g0=new Uint8Array(n);for(let i=0,j=0;j<n;i+=4,j++)g0[j]=(77*p[i]+150*p[i+1]+29*p[i+2])>>8;
+  /* pick the grey version where the text stands out most: brightness, darkest channel (white text on colour)
+     or brightest channel (black text on colour) */
+  const tone=[(r,g_,b_)=>(77*r+150*g_+29*b_)>>8,(r,g_,b_)=>Math.min(r,g_,b_),(r,g_,b_)=>Math.max(r,g_,b_)];
+  let g0=null,bestC=-99;
+  for(const f of tone){const a=new Uint8Array(n),hh=new Uint32Array(256);for(let i=0,j=0;j<n;i+=4,j++){const v=f(p[i],p[i+1],p[i+2]);a[j]=v;hh[v]++}
+    let l=0,u=255,m=0,q=0;for(;l<255;l++){q+=hh[l];if(q>n*.003)break}q=0;for(;u>0;u--){q+=hh[u];if(q>n*.003)break}q=0;for(;m<255;m++){q+=hh[m];if(q>=n/2)break}
+    const ct=Math.max(u-m,m-l);if(ct>bestC+8){bestC=ct;g0=a}}
   for(let y=0;y<H;y++)for(let X=0;X<W;X++){const j=y*W+X;let sm=0,cn=0;for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=H)continue;for(let dx=-1;dx<=1;dx++){const xx=X+dx;if(xx<0||xx>=W)continue;sm+=g0[yy*W+xx];cn++}}const l=(sm/cn)|0;g[j]=l;hist[l]++}
-  let lo=0,hi=255,acc=0;for(;lo<255;lo++){acc+=hist[lo];if(acc>n*.003)break}acc=0;for(;hi>0;hi--){acc+=hist[hi];if(acc>n*.003)break}
-  /* background = the most common tone; text = whichever side reaches further from it. Cut halfway between. */
-  let med=0;acc=0;for(;med<255;med++){acc+=hist[med];if(acc>=n/2)break}
-  const bright=(hi-med)>(med-lo),ext=bright?hi:lo,th=(med+ext)/2;
-  if(Math.abs(ext-med)<28)return null; /* nothing with contrast in the box */
-  const rng=Math.max(1,Math.abs(ext-med));
-  for(let i=0,j=0;j<n;i+=4,j++){const t=bright?g[j]-med:med-g[j];const v=bin?(t>rng/2?0:255):Math.max(0,Math.min(255,255-t*255/rng));p[i]=p[i+1]=p[i+2]=v}
+  /* compare each pixel with its surroundings (handles shadows, glare and light falling off across the box) */
+  const I=new Float64Array((W+1)*(H+1));for(let y=0;y<H;y++){let row=0;for(let X=0;X<W;X++){row+=g[y*W+X];I[(y+1)*(W+1)+X+1]=I[y*(W+1)+X+1]+row}}
+  const rr=Math.max(8,Math.round(H*.6)),dd=new Int16Array(n),dh=new Uint32Array(511);
+  for(let y=0;y<H;y++){const y0=Math.max(0,y-rr),y1=Math.min(H,y+rr+1);for(let X=0;X<W;X++){const x0=Math.max(0,X-rr),x1=Math.min(W,X+rr+1);
+    const m=(I[y1*(W+1)+x1]-I[y0*(W+1)+x1]-I[y1*(W+1)+x0]+I[y0*(W+1)+x0])/((y1-y0)*(x1-x0));const v=Math.round(g[y*W+X]-m);dd[y*W+X]=v;dh[v+255]++}}
+  let lo=0,hi=510,acc=0;for(;lo<510;lo++){acc+=dh[lo];if(acc>n*.003)break}acc=0;for(;hi>0;hi--){acc+=dh[hi];if(acc>n*.003)break}
+  const up=hi-255,dn=255-lo,bright=up>dn,rng=Math.max(up,dn);
+  if(rng<20)return null; /* nothing with contrast in the box */
+  for(let i=0,j=0;j<n;i+=4,j++){const t=bright?dd[j]:-dd[j];const v=bin?(t>rng*.45?0:255):Math.max(0,Math.min(255,255-Math.max(0,t)*255/rng));p[i]=p[i+1]=p[i+2]=v}
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.putImageData(d,P,P);return c;
 }
 const VARIANTS=[[120,true],[220,false],[220,true]];
@@ -245,12 +260,12 @@ const photoFiles=new Map();
 function toCanvas(src,w,h){const k=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c}
 function askPhoto(canvas){if(!cur){toast('Nejdřív přidej místo v záložce Místa.',true);return}
   const id=(S.photoSeq||0)+1;canvas.toBlob(b=>{openSheet({photo:true,id,canvas,url:URL.createObjectURL(b)})},'image/jpeg',.6)}
-function savePhoto(c,q,cond,loc){
+function savePhoto(c,q,cond,loc,note){
   const src=c.canvas,W=src.width,bar=Math.max(56,Math.round(src.height*.08)),out=document.createElement('canvas');out.width=W;out.height=src.height+bar;
   const x=out.getContext('2d');x.drawImage(src,0,0);x.fillStyle='#000';x.fillRect(0,src.height,W,bar);x.fillStyle='#ffd400';x.font=`700 ${Math.round(bar*.55)}px system-ui,sans-serif`;x.textBaseline='middle';
-  x.fillText(`#${c.id}   ${q}×   ${locName(loc)}   ${cond==='U'?'použité':'nové'}`,Math.round(bar*.3),src.height+bar/2);
+  x.fillText(`#${c.id}   ${q}×   ${locName(loc)}   ${CONDS[cond]}${note?'   '+note:''}`,Math.round(bar*.3),src.height+bar/2);
   out.toBlob(async b=>{try{await store.put('ph:'+c.id,b)}catch(e){toast('Fotku se nepodařilo uložit.',true);return}
-    S.photoSeq=Math.max(S.photoSeq||0,c.id);(S.photos=S.photos||[]).push({id:c.id,q,cond,loc,at:Date.now()});
+    S.photoSeq=Math.max(S.photoSeq||0,c.id);(S.photos=S.photos||[]).push({id:c.id,q,cond,loc,note:note||'',at:Date.now()});
     photoFiles.set(c.id,new File([b],`krabice-${c.id}.jpg`,{type:'image/jpeg'}));save();renderAll();toast(`Fotka č. ${c.id} uložena (${q}×)`)},'image/jpeg',.82);
 }
 $('scShot').onclick=()=>{const v=$('vid');if(!v.videoWidth)return;scanning=false;fromCam=true;askPhoto(toCanvas(v,v.videoWidth,v.videoHeight))};
@@ -259,7 +274,7 @@ $('phFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)retur
   im.onload=()=>{URL.revokeObjectURL(u);fromCam=false;askPhoto(toCanvas(im,im.naturalWidth,im.naturalHeight))};im.onerror=()=>toast('Fotku se nepodařilo načíst.',true);im.src=u};
 function renderPhotos(){const P=S.photos||[];$('phCard').hidden=!P.length;if(!P.length)return;
   $('phCount').textContent=`${P.length} ${P.length===1?'fotka':P.length<5?'fotky':'fotek'} · ${P.reduce((a,p)=>a+p.q,0)} ks`;
-  $('phList').innerHTML=P.map(p=>`<div class="it phit"><img data-ph="${p.id}" alt=""><span class="nm" style="color:var(--ink)"><b>#${p.id}</b> · ${p.q}× · ${esc(locName(p.loc))}${p.cond==='U'?' · použité':''}</span><button class="lnk" data-phdel="${p.id}">Smazat</button></div>`).join('');
+  $('phList').innerHTML=P.map(p=>`<div class="it phit"><img data-ph="${p.id}" alt=""><span class="nm" style="color:var(--ink)"><b>#${p.id}</b> · ${p.q}× · ${esc(locName(p.loc))}${p.cond!=='N'&&CONDS[p.cond]?' · '+CONDS[p.cond]:''}${p.note?' · '+esc(p.note):''}</span><button class="lnk" data-phdel="${p.id}">Smazat</button></div>`).join('');
   $('phList').querySelectorAll('img[data-ph]').forEach(async im=>{const id=+im.dataset.ph;let f=photoFiles.get(id);
     if(!f){try{const b=await store.get('ph:'+id);if(b){f=new File([b],`krabice-${id}.jpg`,{type:'image/jpeg'});photoFiles.set(id,f)}}catch(e){}}
     if(f)im.src=URL.createObjectURL(f)});
@@ -276,7 +291,7 @@ function parseReply(t){const out=[];for(const line of String(t).split(/\n/)){
   const m=line.match(/#\s*(\d+)\D*?(\b\d{3,7}(?:-\d{1,2})?\b)(.*)$/);if(!m)continue;
   out.push({id:+m[1],no:normNo('S',m[2]),name:m[3].replace(/^[\s\-–—:·|,]+/,'').replace(/\*+/g,'').trim().slice(0,120)})}return out}
 $('phApply').onclick=async()=>{const rows=parseReply($('phText').value),P=S.photos||[];let n=0,ks=0;const done=new Set();
-  for(const r of rows){const p=P.find(x=>x.id===r.id);if(!p)continue;addQty('S',r.no,p.cond,p.loc,p.q,r.name);done.add(p.id);n++;ks+=p.q}
+  for(const r of rows){const p=P.find(x=>x.id===r.id);if(!p)continue;addQty('S',r.no,p.cond,p.loc,p.q,r.name);addNote('S',r.no,p.cond,p.loc,p.note);done.add(p.id);n++;ks+=p.q}
   if(!n){toast('V textu jsem nenašel žádné řádky jako „#12 10294 Název“.',true);return}
   S.photos=P.filter(p=>!done.has(p.id));for(const id of done){photoFiles.delete(id);try{await store.put('ph:'+id,null)}catch(e){}}
   $('phText').value='';$('phPasteBox').hidden=true;save();renderAll();
@@ -299,11 +314,11 @@ const xe=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt
 function sheetXml(rows,widths){const col=i=>String.fromCharCode(65+i);
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map((r,ri)=>`<row r="${ri+1}">${r.map((v,ci)=>typeof v==='number'?`<c r="${col(ci)}${ri+1}"${ri?'':' s="1"'}><v>${v}</v></c>`:`<c r="${col(ci)}${ri+1}" t="inlineStr"${ri?'':' s="1"'}><is><t xml:space="preserve">${xe(v)}</t></is></c>`).join('')}</row>`).join('')}</sheetData><autoFilter ref="A1:${col(rows[0].length-1)}${rows.length}"/></worksheet>`}
 function buildXlsx(){
-  const lo=id=>locName(id),T=t=>TYPES[t]||t,C=c=>c==='U'?'Použité':'Nové',N=no=>isTmp(no)?'':no;
-  const items=[...S.items].sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true})||lo(a.loc).localeCompare(lo(b.loc)));
+  const lo=id=>locName(id),T=t=>TYPES[t]||t,C=c=>({N:'Nové',U:'Použité',O:'Otevřené'})[c]||'Nové',N=no=>isTmp(no)?'':no;
+  const items=[...S.items].sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true})||natCmp(lo(a.loc),lo(b.loc)));
   const g={};items.forEach(i=>{const k=i.type+'|'+i.no+'|'+i.cond;(g[k]=g[k]||{...i,qty:0,locs:[]});g[k].qty+=i.qty;g[k].locs.push(`${lo(i.loc)} (${i.qty})`);if(i.name&&!g[k].name)g[k].name=i.name});
   const s1=[['Číslo','Název','Téma','Rok','Typ','Stav','Počet celkem','Místa'],...Object.values(g).map(x=>[N(x.no),x.name||'',x.theme||'',x.year?+x.year:'',T(x.type),C(x.cond),x.qty,x.locs.join(', ')])];
-  const s2=[['Číslo','Název','Typ','Stav','Místo','Počet'],...items.map(i=>[N(i.no),i.name||'',T(i.type),C(i.cond),lo(i.loc),i.qty])];
+  const s2=[['Číslo','Název','Typ','Stav','Místo','Počet','Poznámka'],...items.map(i=>[N(i.no),i.name||'',T(i.type),C(i.cond),lo(i.loc),i.qty,i.note||''])];
   const wb=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Souhrn" sheetId="1" r:id="rId1"/><sheet name="Podle míst" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Souhrn!$A$1:$H$${s1.length}</definedName><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">'Podle míst'!$A$1:$F$${s2.length}</definedName></definedNames></workbook>`;
   return zip([
     ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
@@ -312,7 +327,7 @@ function buildXlsx(){
     ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
     ['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFCC00"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
     ['xl/worksheets/sheet1.xml',sheetXml(s1,[12,40,18,7,10,10,13,50])],
-    ['xl/worksheets/sheet2.xml',sheetXml(s2,[12,40,10,10,20,8])],
+    ['xl/worksheets/sheet2.xml',sheetXml(s2,[12,40,10,10,20,8,34])],
   ]);
 }
 
@@ -320,7 +335,7 @@ $('xlsBtn').onclick=()=>{if(!S.items.length){toast('Sklad je zatím prázdný.',
 $('bakBtn').onclick=()=>{S.backupAt=Date.now();save();renderPill();download(new Blob([JSON.stringify({app:'sklad-kostek',version:1,saved:new Date().toISOString(),locs:S.locs,items:S.items},null,1)],{type:'application/json'}),`sklad-zaloha-${today()}.json`);toast('Záloha uložená do Souborů')};
 $('resFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.items)||!Array.isArray(d.locs))throw 0;
-    const clean=d.items.filter(i=>i&&i.no&&i.loc&&+i.qty>0).map(i=>({id:keyOf(i.type||'S',String(i.no),i.cond==='U'?'U':'N',String(i.loc)),type:i.type||'S',no:String(i.no),cond:i.cond==='U'?'U':'N',loc:String(i.loc),qty:Math.round(+i.qty),name:String(i.name||''),theme:String(i.theme||''),year:i.year||'',updated:i.updated||Date.now()}));
+    const clean=d.items.filter(i=>i&&i.no&&i.loc&&+i.qty>0).map(i=>({id:keyOf(i.type||'S',String(i.no),condOf(i.cond),String(i.loc)),type:i.type||'S',no:String(i.no),cond:condOf(i.cond),loc:String(i.loc),qty:Math.round(+i.qty),name:String(i.name||''),note:String(i.note||''),theme:String(i.theme||''),year:i.year||'',updated:i.updated||Date.now()}));
     pendingRestore={locs:d.locs.filter(l=>l&&l.id&&l.name).map(l=>({id:String(l.id),name:String(l.name),created:l.created||0})),items:clean};
     $('resInfo').textContent=`Soubor má ${clean.reduce((a,i)=>a+i.qty,0)} ks a ${pendingRestore.locs.length} míst. Nahradí to všechno, co je teď v telefonu.`;$('resBox').hidden=false;
   }catch(x){toast('Tohle není záloha ze Skladu kostek.',true)}};
