@@ -234,14 +234,26 @@ function grab(){
   const [h,bin]=VARIANTS[frame++%VARIANTS.length];
   return focus(prep(v,sx,sy,sw,shh,h,bin));
 }
+/* upside-down boxes: read the way that worked last time; if that gives no sure number, also try the picture
+   turned round and keep whichever the reader is clearly more sure about (it remembers the winner) */
+let flip=false;
+function rot180(c){if(!c)return c;const o=document.createElement('canvas');o.width=c.width;o.height=c.height;const x=o.getContext('2d');
+  x.translate(c.width,c.height);x.rotate(Math.PI);x.drawImage(c,0,0);if(c.full)o.full=rot180(c.full);return o}
+async function readOne(c){const r=(await ocr.recognize(c)).data;let t=r.text||'',cf=r.confidence||0;
+  /* the middle group held no number (e.g. a set name): read the whole box as before */
+  if(c.full&&!parseNo(t.replace(/\s+/g,' '))){const r2=(await ocr.recognize(c.full)).data;t=r2.text||'';cf=r2.confidence||0}
+  return{t,cf,ok:!!parseNo(t.replace(/\s+/g,' '))}}
+async function readBoth(c){
+  const a=await readOne(flip?rot180(c):c);if(a.ok&&a.cf>=60)return a.t;
+  const b=await readOne(flip?c:rot180(c));
+  if(b.ok&&(!a.ok||b.cf>a.cf+15)){flip=!flip;return b.t}
+  return a.ok&&a.cf>=30?a.t:(a.ok&&a.cf>=b.cf?a.t:'')}
 async function loop(){
   while(scanning){
     if(busy||document.hidden){await new Promise(r=>setTimeout(r,200));continue}
     const c=grab();if(!c){await new Promise(r=>setTimeout(r,120));continue}
     busy=true;let txt='';
-    try{const r=await ocr.recognize(c);txt=r.data.text||'';
-      /* the middle group held no number (e.g. a set name): read the whole box as before */
-      if(c.full&&!parseNo(txt.replace(/\s+/g,' '))){const r2=await ocr.recognize(c.full);txt=r2.data.text||''}}catch(e){}
+    try{txt=await readBoth(c)}catch(e){}
     busy=false;if(!scanning)break;
     const no=parseNo(txt.replace(/\s+/g,' '));
     if(no&&no===justAdded){$('scNo').textContent='';$('scHint').textContent=`${no} přidáno. Namiř na další krabici.`;await new Promise(r=>setTimeout(r,100));continue}
@@ -260,7 +272,7 @@ async function loop(){
   }
 }
 function backToCam(){if(fromCam&&!$('scanner').hidden){lastHit='';hits=0;$('scNo').textContent='';$('guide').className='guide';$('scLoc').textContent='Místo: '+locName(cur);scanning=true;loop()}}
-window.__scan={grab:()=>grab(),getOcr,prep,focus,parseNo};
+window.__scan={grab:()=>grab(),getOcr,prep,focus,parseNo,rot180,readBoth,setOcr:w=>{ocr=w},flip:()=>flip};
 
 /* manual */
 let mCond='N';
