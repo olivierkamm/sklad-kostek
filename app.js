@@ -138,7 +138,7 @@ function getOcr(){
   if(ocr)return Promise.resolve(ocr);
   if(!ocrP)ocrP=(async()=>{
     const w=await Tesseract.createWorker('eng',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/',langPath:'ocr',gzip:true,workerBlobURL:false,cacheMethod:'none'});
-    await w.setParameters({tessedit_char_whitelist:'0123456789-',tessedit_pageseg_mode:'7',classify_bln_numeric_mode:'1'});
+    await w.setParameters({tessedit_char_whitelist:'0123456789-+',tessedit_pageseg_mode:'7',classify_bln_numeric_mode:'1'});
     ocr=w;return w})().catch(e=>{ocrP=null;throw e});
   return ocrP;
 }
@@ -196,6 +196,35 @@ function prep(src,sx,sy,sw,sh,h,bin){
   for(let i=0,j=0;j<n;i+=4,j++){const t=bright?dd[j]:-dd[j];const v=bin?(t>rng*.45?0:255):Math.max(0,Math.min(255,255-Math.max(0,t)*255/rng));p[i]=p[i+1]=p[i+2]=v}
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.putImageData(d,P,P);return c;
 }
+/* boxes like "18+ | 40730 | 145 pcs": find the characters and the tall divider bars on the cleaned picture,
+   split them into groups and hand the reader only the group in the middle of the yellow box */
+function focus(c){
+  if(!c)return c;const W=c.width,H=c.height,x=c.getContext('2d',{willReadFrequently:true}),p=x.getImageData(0,0,W,H).data;
+  const lab=new Int32Array(W*H),comps=[],st=[];let n=0;
+  for(let i=0;i<W*H;i++){if(lab[i]||p[i*4]>=128)continue;n++;let x0=W,x1=0,y0=H,y1=0,a=0;st.push(i);lab[i]=n;
+    while(st.length){const j=st.pop(),X=j%W,Y=(j/W)|0;a++;if(X<x0)x0=X;if(X>x1)x1=X;if(Y<y0)y0=Y;if(Y>y1)y1=Y;
+      for(const k of [X>0?j-1:-1,X<W-1?j+1:-1,j-W,j+W])if(k>=0&&k<W*H&&!lab[k]&&p[k*4]<128){lab[k]=n;st.push(k)}}
+    comps.push({x0,x1,y0,y1,w:x1-x0+1,h:y1-y0+1,a})}
+  const chars=comps.filter(o=>o.h>=H*.12&&o.h<=H*.9&&o.w<=o.h*1.3&&o.w>=o.h*.12&&o.a>=o.w*o.h*.12);
+  if(chars.length<4)return c;
+  const med=a=>{const s=[...a].sort((u,v)=>u-v);return s[s.length>>1]};
+  const th=med(chars.map(o=>o.h)),cy=med(chars.map(o=>(o.y0+o.y1)/2));
+  const line=chars.filter(o=>o.h>=th*.55&&o.h<=th*1.25&&Math.abs((o.y0+o.y1)/2-cy)<th*.5).sort((u,v)=>u.x0-v.x0);
+  const bars=comps.filter(o=>o.h>=th*1.3&&o.w<=th*.3&&o.y0<cy&&o.y1>cy).map(o=>(o.x0+o.x1)/2);
+  if(line.length<4)return c;
+  const groups=[];let g=null;
+  for(const o of line){if(!g||o.x0-g.x1>th*.6||bars.some(b=>b>g.x1&&b<o.x0)){g={x0:o.x0,x1:o.x1,y0:o.y0,y1:o.y1,k:0};groups.push(g)}
+    g.x1=Math.max(g.x1,o.x1);g.y0=Math.min(g.y0,o.y0);g.y1=Math.max(g.y1,o.y1);g.k++}
+  if(groups.length<2)return c;
+  const mid=W/2,d=o=>o.x0<=mid&&o.x1>=mid?0:Math.min(Math.abs(o.x0-mid),Math.abs(o.x1-mid));
+  const pick=(groups.filter(o=>o.k>=4).sort((u,v)=>d(u)-d(v))[0])||groups.sort((u,v)=>d(u)-d(v))[0];
+  const m=Math.round(th*.35),sx=Math.max(0,pick.x0-m),sy=Math.max(0,pick.y0-m),sw=Math.min(W,pick.x1+m+1)-sx,sh=Math.min(H,pick.y1+m+1)-sy;
+  const o=document.createElement('canvas');o.width=sw+24;o.height=sh+24;const ox=o.getContext('2d');ox.fillStyle='#fff';ox.fillRect(0,0,o.width,o.height);
+  ox.drawImage(c,sx,sy,sw,sh,12,12,sw,sh);o.full=c;
+  /* blank out anything of a divider bar that pokes into the cut-out */
+  for(const b of comps)if(b.h>=th*1.3&&b.w<=th*.3)ox.fillRect(b.x0-sx+12-1,b.y0-sy+12-1,b.w+2,b.h+2);
+  return o;
+}
 const VARIANTS=[[120,true],[220,false],[220,true]];
 function grab(){
   const v=$('vid'),vw=v.videoWidth,vh=v.videoHeight;if(!vw)return null;
@@ -203,14 +232,16 @@ function grab(){
   const r=v.getBoundingClientRect(),g=$('guide').getBoundingClientRect(),sc=Math.max(r.width/vw,r.height/vh),ox=(r.width-vw*sc)/2,oy=(r.height-vh*sc)/2;
   const sx=Math.max(0,(g.left-r.left-ox)/sc),sy=Math.max(0,(g.top-r.top-oy)/sc),sw=Math.min(vw-sx,g.width/sc),shh=Math.min(vh-sy,g.height/sc);
   const [h,bin]=VARIANTS[frame++%VARIANTS.length];
-  return prep(v,sx,sy,sw,shh,h,bin);
+  return focus(prep(v,sx,sy,sw,shh,h,bin));
 }
 async function loop(){
   while(scanning){
     if(busy||document.hidden){await new Promise(r=>setTimeout(r,200));continue}
     const c=grab();if(!c){await new Promise(r=>setTimeout(r,120));continue}
     busy=true;let txt='';
-    try{const r=await ocr.recognize(c);txt=r.data.text||''}catch(e){}
+    try{const r=await ocr.recognize(c);txt=r.data.text||'';
+      /* the middle group held no number (e.g. a set name): read the whole box as before */
+      if(c.full&&!parseNo(txt.replace(/\s+/g,' '))){const r2=await ocr.recognize(c.full);txt=r2.data.text||''}}catch(e){}
     busy=false;if(!scanning)break;
     const no=parseNo(txt.replace(/\s+/g,' '));
     if(no&&no===justAdded){$('scNo').textContent='';$('scHint').textContent=`${no} přidáno. Namiř na další krabici.`;await new Promise(r=>setTimeout(r,100));continue}
@@ -229,7 +260,7 @@ async function loop(){
   }
 }
 function backToCam(){if(fromCam&&!$('scanner').hidden){lastHit='';hits=0;$('scNo').textContent='';$('guide').className='guide';$('scLoc').textContent='Místo: '+locName(cur);scanning=true;loop()}}
-window.__scan={grab:()=>grab(),getOcr,prep,parseNo};
+window.__scan={grab:()=>grab(),getOcr,prep,focus,parseNo};
 
 /* manual */
 let mCond='N';
