@@ -26,7 +26,7 @@ let tT;function toast(t,err){const e=$('toast');e.textContent=t;e.className='toa
 
 function addQty(type,no,cond,loc,d,name,extra){
   const k=keyOf(type,no,cond,loc);let it=S.items.find(i=>i.id===k);
-  if(!it){if(d<=0)return;it={id:k,type,no,cond,loc,qty:0,name:name||''};S.items.push(it)}
+  if(!it){if(d<=0)return;it={id:k,type,no,cond,loc,qty:0,name:name||''};applyCat(it);S.items.push(it)}
   it.qty+=d;if(name&&!it.name)it.name=name;if(extra)Object.assign(it,extra);it.updated=Date.now();
   if(it.qty<=0)S.items=S.items.filter(i=>i!==it);
   save();renderAll();
@@ -36,7 +36,7 @@ function addNote(type,no,cond,loc,note){note=String(note||'').trim();if(!note)re
   const have=(it.note||'').split(/;\s*/).filter(Boolean);if(!have.some(h=>h.toLowerCase()===note.toLowerCase()))have.push(note);it.note=have.join('; ').slice(0,250);save();renderAll()}
 /* tabs */
 const views=['scan','list','locs'];
-views.forEach(v=>$('t-'+v).onclick=()=>{views.forEach(x=>{$('v-'+x).hidden=x!==v;$('t-'+x).setAttribute('aria-selected',x===v)});scrollTo(0,0)});
+views.forEach(v=>$('t-'+v).onclick=()=>{if(v!=='list'&&selMode){selMode=false;sel.clear();renderStock()}views.forEach(x=>{$('v-'+x).hidden=x!==v;$('t-'+x).setAttribute('aria-selected',x===v)});scrollTo(0,0)});
 
 /* render */
 function renderPill(){
@@ -57,17 +57,18 @@ function renderLocs(){
 }
 function renderStock(){
   const total=S.items.reduce((a,i)=>a+i.qty,0);
-  const g={};S.items.forEach(i=>{const k=i.type+'|'+i.no+'|'+i.cond;(g[k]=g[k]||{type:i.type,no:i.no,cond:i.cond,name:'',theme:'',year:'',rows:[]}).rows.push(i);for(const f of['name','theme','year'])if(i[f]&&!g[k][f])g[k][f]=i[f]});
+  const g={};S.items.forEach(i=>{const k=i.type+'|'+i.no+'|'+i.cond;(g[k]=g[k]||{type:i.type,no:i.no,cond:i.cond,name:'',theme:'',year:'',rows:[]}).rows.push(i);for(const f of['name','theme','year','img'])if(i[f]&&!g[k][f])g[k][f]=i[f]});
   let list=Object.values(g);
   $('sum').innerHTML=`<div><b>${total}</b><span>kusů</span></div><div><b>${list.length}</b><span>položek</span></div><div><b>${list.filter(x=>x.rows.length>1).length}</b><span>na víc místech</span></div>`;
   const q=$('q').value.trim().toLowerCase(),fl=$('fLoc').value;
   if(fl)list=list.filter(x=>x.rows.some(r=>r.loc===fl));
   if(q)list=list.filter(x=>(x.no+' '+x.name).toLowerCase().includes(q));
   list.sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
-  $('stock').innerHTML=list.length?list.map(x=>`<div class="it"><div class="row"><span class="no">${esc(isTmp(x.no)?'bez čísla':x.no)}</span><span class="tag${x.rows.length>1?' y':''}">${esc(TYPES[x.type]||x.type)} · ${CONDS[x.cond]||'nové'}</span><span class="cnt r">${x.rows.reduce((a,r)=>a+r.qty,0)}×</span></div>
-    ${x.name||x.theme?`<div class="nm">${esc([x.name,x.theme,x.year].filter(Boolean).join(' · '))}${isTmp(x.no)?' · číslo doplníme':''}</div>`:''}
-    ${x.rows.sort((a,b)=>natCmp(locName(a.loc),locName(b.loc))).map(r=>`<div class="lrow"><span>${esc(locName(r.loc))}${r.note?`<br><small style="color:var(--soft)">${esc(r.note)}</small>`:''}</span><div class="step"><button data-inc="${esc(r.id)}" data-d="-1" aria-label="Ubrat">−</button><b>${r.qty}</b><button data-inc="${esc(r.id)}" data-d="1" aria-label="Přidat">+</button></div></div>`).join('')}</div>`).join('')
+  $('stock').innerHTML=list.length?list.map(x=>`<div class="it"><div class="ithead">${x.img?`<img class="thumb" loading="lazy" alt="" src="${esc(x.img)}" onerror="this.remove()">`:''}<div><div class="row"><span class="no">${esc(isTmp(x.no)?'bez čísla':x.no)}</span><span class="tag${x.rows.length>1?' y':''}">${esc(TYPES[x.type]||x.type)} · ${CONDS[x.cond]||'nové'}</span><span class="cnt r">${x.rows.reduce((a,r)=>a+r.qty,0)}×</span></div>
+    ${x.name||x.theme?`<div class="nm">${esc([x.name,x.theme,x.year].filter(Boolean).join(' · '))}${isTmp(x.no)?' · číslo doplníme':''}</div>`:''}</div></div>
+    ${x.rows.sort((a,b)=>natCmp(locName(a.loc),locName(b.loc))).map(r=>`<div class="lrow">${selMode?`<label><input type="checkbox" class="pick" data-pick="${esc(r.id)}"${sel.has(r.id)?' checked':''}><span>${esc(locName(r.loc))} · ${r.qty} ks</span></label>`:`<span><button class="locbtn" type="button" data-mv="${esc(r.id)}">${esc(locName(r.loc))}</button>${r.note?`<br><small style="color:var(--soft)">${esc(r.note)}</small>`:''}</span><div class="step"><button data-inc="${esc(r.id)}" data-d="-1" aria-label="Ubrat">−</button><b>${r.qty}</b><button data-inc="${esc(r.id)}" data-d="1" aria-label="Přidat">+</button></div>`}</div>`).join('')}</div>`).join('')
     :`<div class="empty">${S.items.length?'Nic neodpovídá hledání.':'Sklad je zatím prázdný. Začni v záložce Naskladnit.'}</div>`;
+  renderSel();
 }
 let scanned=[];
 function renderLog(){
@@ -99,6 +100,7 @@ function openSheet(c){
   $('shTag').textContent=c.tmp?'Název · číslo doplníme':'Set';$('shTag').className='tag'+(c.tmp?' newtag':' y');
   $('shNo').textContent=c.tmp?c.name:c.no;$('shNo').className='shNo'+(c.tmp?' txt':'');
   const have=S.items.filter(i=>i.no===c.no).reduce((a,i)=>a+i.qty,0);
+  if(!c.tmp&&!c.name){const k=catGet(c.no);if(k&&k.n)c.name=k.n;else lookupOne(c.no).then(k=>{if(k&&sh===c){c.name=k.n;$('shName').textContent=[k.n,have?`už máš ${have} ks`:'Nový set ve skladu'].join(' · ')}})}
   $('shName').textContent=[c.name&&!c.tmp?c.name:'',have?`už máš ${have} ks`:(c.tmp?'':'Nový set ve skladu')].filter(Boolean).join(' · ');
   $('shFix').value=c.tmp?c.name:c.no.replace(/-1$/,'');
   setQty(1);
@@ -284,7 +286,8 @@ $('manual').onsubmit=e=>{e.preventDefault();
 };
 
 /* stock + locations */
-$('stock').onclick=e=>{const b=e.target.closest('button[data-inc]');if(!b)return;const it=S.items.find(i=>i.id===b.dataset.inc);if(it)addQty(it.type,it.no,it.cond,it.loc,+b.dataset.d,'')};
+$('stock').onclick=e=>{const m=e.target.closest('button[data-mv]');if(m){openMove(m.dataset.mv);return}
+  const b=e.target.closest('button[data-inc]');if(!b)return;const it=S.items.find(i=>i.id===b.dataset.inc);if(it)addQty(it.type,it.no,it.cond,it.loc,+b.dataset.d,'')};
 $('q').oninput=renderStock;$('fLoc').onchange=renderStock;
 $('curLoc').onchange=e=>{cur=e.target.value;try{localStorage.setItem('curLoc',cur)}catch(x){}};
 function addLoc(name){name=name.trim();if(!name)return;const id=uid();S.locs.push({id,name,created:Date.now()});cur=id;try{localStorage.setItem('curLoc',cur)}catch(x){}save();renderAll();toast(`Místo „${name}“ přidáno`)}
@@ -378,7 +381,7 @@ $('xlsBtn').onclick=()=>{if(!S.items.length){toast('Sklad je zatím prázdný.',
 $('bakBtn').onclick=()=>{S.backupAt=Date.now();save();renderPill();download(new Blob([JSON.stringify({app:'sklad-kostek',version:1,saved:new Date().toISOString(),locs:S.locs,items:S.items},null,1)],{type:'application/json'}),`sklad-zaloha-${today()}.json`);toast('Záloha uložená do Souborů')};
 $('resFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.items)||!Array.isArray(d.locs))throw 0;
-    const clean=d.items.filter(i=>i&&i.no&&i.loc&&+i.qty>0).map(i=>({id:keyOf(i.type||'S',String(i.no),condOf(i.cond),String(i.loc)),type:i.type||'S',no:String(i.no),cond:condOf(i.cond),loc:String(i.loc),qty:Math.round(+i.qty),name:String(i.name||''),note:String(i.note||''),theme:String(i.theme||''),year:i.year||'',updated:i.updated||Date.now()}));
+    const clean=d.items.filter(i=>i&&i.no&&i.loc&&+i.qty>0).map(i=>({id:keyOf(i.type||'S',String(i.no),condOf(i.cond),String(i.loc)),type:i.type||'S',no:String(i.no),cond:condOf(i.cond),loc:String(i.loc),qty:Math.round(+i.qty),name:String(i.name||''),note:String(i.note||''),theme:String(i.theme||''),year:i.year||'',img:/^https:\/\//.test(i.img||'')?String(i.img):'',updated:i.updated||Date.now()}));
     pendingRestore={locs:d.locs.filter(l=>l&&l.id&&l.name).map(l=>({id:String(l.id),name:String(l.name),created:l.created||0})),items:clean};
     $('resInfo').textContent=`Soubor má ${clean.reduce((a,i)=>a+i.qty,0)} ks a ${pendingRestore.locs.length} míst. Nahradí to všechno, co je teď v telefonu.`;$('resBox').hidden=false;
   }catch(x){toast('Tohle není záloha ze Skladu kostek.',true)}};
@@ -386,10 +389,96 @@ let pendingRestore=null;
 $('resYes').onclick=()=>{if(!pendingRestore)return;S.locs=pendingRestore.locs;S.items=pendingRestore.items;pendingRestore=null;$('resBox').hidden=true;save();renderAll();toast('Záloha nahraná')};
 $('resNo').onclick=()=>{pendingRestore=null;$('resBox').hidden=true};
 
+
+/* move sets between locations: one at a time, or several at once */
+function moveRow(it,to,q){if(!it||!to||to===it.loc)return 0;q=Math.max(0,Math.min(it.qty,q??it.qty));if(!q)return 0;
+  const k=keyOf(it.type,it.no,it.cond,to);let t=S.items.find(i=>i.id===k);
+  if(!t){t={id:k,type:it.type,no:it.no,cond:it.cond,loc:to,qty:0,name:it.name||''};for(const f of['theme','year','img'])if(it[f])t[f]=it[f];S.items.push(t)}
+  t.qty+=q;if(it.note){const have=(t.note||'').split(/;\s*/).filter(Boolean);for(const n of it.note.split(/;\s*/))if(n&&!have.some(h=>h.toLowerCase()===n.toLowerCase()))have.push(n);t.note=have.join('; ').slice(0,250)}
+  t.updated=it.updated=Date.now();it.qty-=q;if(it.qty<=0)S.items=S.items.filter(i=>i!==it);return q}
+const locOpts=(skip)=>[...S.locs].sort((a,b)=>natCmp(a.name,b.name)).map(l=>`<option value="${esc(l.id)}"${l.id===skip?' disabled':''}>${esc(l.name)}${l.id===skip?' (teď tady)':''}</option>`).join('');
+let mv=null;
+function openMove(id){const it=S.items.find(i=>i.id===id);if(!it)return;
+  if(S.locs.length<2){toast('Nejdřív si v záložce Místa přidej místo, kam to chceš dát.',true);return}
+  mv=it;$('mvNo').textContent=isTmp(it.no)?it.name:it.no;$('mvName').textContent=isTmp(it.no)?'':(it.name||'');
+  $('mvFrom').textContent=`Teď: ${locName(it.loc)} · ${it.qty} ks`;
+  $('mvTo').innerHTML='<option value="">Vyber místo…</option>'+locOpts(it.loc);$('mvTo').value='';
+  $('mvQtyBox').hidden=it.qty<2;mvQty(it.qty);$('mvVeil').hidden=false}
+function mvQty(q){if(!mv)return;q=Math.max(1,Math.min(mv.qty,parseInt(q)||1));$('mvQty').value=q;$('mvGo').textContent=q===mv.qty?'Přesunout vše':`Přesunout ${q} ks`}
+$('mvMinus').onclick=()=>mvQty(+$('mvQty').value-1);$('mvPlus').onclick=()=>mvQty(+$('mvQty').value+1);$('mvQty').oninput=()=>mvQty($('mvQty').value);
+const closeMove=()=>{mv=null;$('mvVeil').hidden=true};
+$('mvCancel').onclick=closeMove;$('mvVeil').onclick=e=>{if(e.target===$('mvVeil'))closeMove()};
+$('mvGo').onclick=()=>{const to=$('mvTo').value;if(!to){toast('Vyber, kam to přesunout.',true);$('mvTo').focus();return}
+  const n=moveRow(mv,to,mv.qty<2?mv.qty:+$('mvQty').value);closeMove();save();renderAll();if(n)toast(`Přesunuto ${n} ks do ${locName(to)}`)};
+let selMode=false;const sel=new Set();
+function renderSel(){const live=new Set(S.items.map(i=>i.id));for(const id of[...sel])if(!live.has(id))sel.delete(id);
+  $('selBtn').textContent=selMode?'Hotovo':'Vybrat víc a přesunout';$('selAll').hidden=!selMode;$('selBar').hidden=!selMode;
+  document.body.style.paddingBottom=selMode?'130px':'';document.body.classList.toggle('sel',selMode);if(!selMode)return;const n=[...sel].reduce((a,id)=>a+((S.items.find(i=>i.id===id)||{}).qty||0),0);
+  $('selN').textContent=sel.size?`Vybráno ${sel.size} (${n} ks)`:'Klepni na sety, které chceš přesunout';$('selGo').disabled=!sel.size;
+  const v=$('selTo').value;$('selTo').innerHTML='<option value="">Kam přesunout…</option>'+locOpts();$('selTo').value=S.locs.some(l=>l.id===v)?v:''}
+$('selBtn').onclick=()=>{selMode=!selMode;sel.clear();renderStock()};
+$('selAll').onclick=()=>{const boxes=[...$('stock').querySelectorAll('[data-pick]')],all=boxes.every(b=>sel.has(b.dataset.pick));boxes.forEach(b=>all?sel.delete(b.dataset.pick):sel.add(b.dataset.pick));renderStock()};
+$('stock').addEventListener('change',e=>{const b=e.target.closest('[data-pick]');if(!b)return;b.checked?sel.add(b.dataset.pick):sel.delete(b.dataset.pick);renderSel()});
+$('selGo').onclick=()=>{const to=$('selTo').value;if(!sel.size)return;if(!to){toast('Vyber dole, kam to přesunout.',true);$('selTo').focus();return}
+  let n=0;for(const id of[...sel])n+=moveRow(S.items.find(i=>i.id===id),to);sel.clear();selMode=false;save();renderAll();toast(`Přesunuto ${n} ks do ${locName(to)}`)};
+
+/* set names, themes and pictures from Rebrickable (free key, kept only on this phone) */
+let CAT={},catReady=null,rbBusy=false;
+const catNo=no=>String(no||'').toLowerCase();
+function catGet(no){return CAT[catNo(no)]}
+function applyCat(it){if(it.type!=='S'||isTmp(it.no))return false;const k=catGet(it.no);if(!k||!k.n)return false;
+  let ch=false;const set=(f,v)=>{if(v&&it[f]!==v){it[f]=v;ch=true}};set('name',k.n);set('theme',k.t);set('year',k.y);set('img',k.i);return ch}
+const rbKey=()=>{try{return localStorage.getItem('rbKey')||''}catch(e){return ''}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let lastCall=0;
+async function rb(path){const key=rbKey();if(!key)throw new Error('nokey');
+  for(let a=0;a<4;a++){const wait=lastCall+1100-Date.now();if(wait>0)await sleep(wait);lastCall=Date.now();
+    const r=await fetch(`https://rebrickable.com/api/v3/lego/${path}${path.includes('?')?'&':'?'}key=${encodeURIComponent(key)}`);
+    if(r.status===429){await sleep(4000*(a+1));continue}
+    if(r.status===404)return null;if(r.status===401||r.status===403)throw new Error('badkey');
+    if(!r.ok)throw new Error('http');return r.json()}
+  throw new Error('busy')}
+let THEMES=null;
+async function themes(){if(THEMES)return THEMES;const t=await store.get('themes');if(t&&Date.now()-t.at<30*864e5)return THEMES=t.m;
+  const d=await rb('themes/?page_size=1000'),by={},m={};(d&&d.results||[]).forEach(x=>by[x.id]=x);
+  for(const id in by){let x=by[id],g=0;while(x.parent_id&&by[x.parent_id]&&g++<10)x=by[x.parent_id];m[id]=x.name}
+  await store.put('themes',{at:Date.now(),m});return THEMES=m}
+const inFlight={};
+function lookupOne(no){no=catNo(no);if(CAT[no])return Promise.resolve(CAT[no]);if(!rbKey()||!navigator.onLine)return Promise.resolve(null);
+  return inFlight[no]||(inFlight[no]=(async()=>{try{const d=await rb(`sets/${encodeURIComponent(no)}/`);
+    const k=d?{n:d.name,y:d.year?String(d.year):'',t:(await themes())[d.theme_id]||'',i:d.set_img_url||'',at:Date.now()}:{miss:1,at:Date.now()};
+    CAT[no]=k;store.put('cat',CAT).catch(()=>{});
+    if(k.n){let ch=false;S.items.forEach(i=>{if(catNo(i.no)===no&&applyCat(i))ch=true});if(ch){save();renderAll()}if(k.i)fetch(k.i,{mode:'no-cors'}).catch(()=>{})}
+    return k.n?k:null}catch(e){if(e.message==='badkey')rbBad();return null}finally{delete inFlight[no]}})())}
+function rbBad(){toast('Klíč z Rebrickable nefunguje. Zkontroluj ho v záložce Sklad.',true);try{localStorage.setItem('rbBad','1')}catch(e){}renderRb()}
+function todo(){const seen=new Set(),out=[];for(const i of S.items){const no=catNo(i.no);if(i.type!=='S'||isTmp(i.no)||seen.has(no))continue;seen.add(no);
+  const k=CAT[no];if(!k||(k.miss&&Date.now()-k.at>14*864e5))out.push(no)}return out}
+async function fillAll(manual){if(rbBusy||!rbKey())return;if(!navigator.onLine){if(manual)toast('Teď nejsi na internetu. Zkus to, až budeš mít signál.',true);return}
+  rbBusy=true;let ch=false;S.items.forEach(i=>{if(applyCat(i))ch=true});if(ch){save();renderAll()}
+  const list=todo();let done=0,found=0;
+  try{if(list.length)await themes();
+    for(const no of list){if(!navigator.onLine||!rbKey())break;$('rbInfo').textContent=`Stahuju názvy a obrázky… ${done}/${list.length}`;
+      if(await lookupOne(no))found++;done++}
+    // keep pictures for offline use
+    const imgs=[...new Set(S.items.map(i=>i.img).filter(Boolean))];for(const u of imgs)await fetch(u,{mode:'no-cors'}).catch(()=>{});
+    if(manual||found)toast(list.length?`Doplněno ${found} setů${done-found?`, ${done-found} jsem nenašel`:''}`:'Všechny sety už mají název i obrázek');
+  }catch(e){}finally{rbBusy=false;renderRb()}}
+function renderRb(){const k=rbKey(),bad=(()=>{try{return localStorage.getItem('rbBad')==='1'}catch(e){return false}})();
+  $('rbKeyBox').hidden=!!k&&!bad;$('rbRun').hidden=!k;
+  if(rbBusy)return;const sets=new Set(S.items.filter(i=>i.type==='S'&&!isTmp(i.no)).map(i=>catNo(i.no))),have=[...sets].filter(n=>CAT[n]&&CAT[n].n).length;
+  $('rbInfo').textContent=!k?'Appka umí sama doplnit přesné názvy setů, téma, rok a obrázek krabice. Stačí jednou vložit klíč (je zdarma).'
+    :bad?'Klíč nefunguje. Vlož ho prosím znovu.'
+    :`Hotovo u ${have} z ${sets.size} setů. Když jsi na internetu, appka doplňuje nové sety sama. Obrázky se uloží i pro sklep bez signálu.`}
+$('rbSave').onclick=()=>{const v=$('rbKey').value.trim();if(!/^[0-9a-f]{20,64}$/i.test(v)){toast('Tohle nevypadá jako klíč. Zkopíruj celý klíč z Rebrickable.',true);return}
+  try{localStorage.setItem('rbKey',v);localStorage.removeItem('rbBad')}catch(e){}$('rbKey').value='';renderRb();toast('Klíč uložený v telefonu');fillAll(true)};
+$('rbGo').onclick=()=>{for(const n in CAT)if(CAT[n].miss)delete CAT[n];fillAll(true)};
+$('rbForget').onclick=e=>{if(e.target.textContent!=='Opravdu smazat klíč?'){e.target.textContent='Opravdu smazat klíč?';return}e.target.textContent='Smazat klíč z telefonu';try{localStorage.removeItem('rbKey');localStorage.removeItem('rbBad')}catch(x){}renderRb()};
+addEventListener('online',()=>fillAll(false));
 /* start */
 (async()=>{
   try{const s=await store.get('state');if(s)S=s;else{const c=localStorage.getItem('state-copy');if(c)S=JSON.parse(c)}}catch(e){}
-  S.items=S.items||[];S.locs=S.locs||[];S.photos=S.photos||[];renderAll();
+  S.items=S.items||[];S.locs=S.locs||[];S.photos=S.photos||[];
+  try{CAT=(await store.get('cat'))||{}}catch(e){}renderAll();renderRb();setTimeout(()=>fillAll(false),1500);
   try{navigator.storage?.persist?.()}catch(e){}
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   $('installTip').hidden=!!standalone;

@@ -155,6 +155,20 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:inheri
 .scanner .read{position:absolute;left:16px;right:16px;bottom:calc(28px + env(safe-area-inset-bottom,0px));text-align:center}
 .scanner .read .no{font:800 44px system-ui;letter-spacing:-.02em;color:#fff;min-height:52px}
 .scanner .read .hint{color:rgba(255,255,255,.7)}
+.thumb{width:56px;height:56px;object-fit:contain;border-radius:10px;background:#fff;flex:none}
+.ithead{display:flex;gap:12px;align-items:flex-start}.ithead>div{flex:1}
+.locbtn{border:0;background:var(--card2);color:var(--ink);border-radius:10px;min-height:40px;padding:4px 10px;font:600 15px system-ui;text-align:left;display:inline-flex;align-items:center;gap:6px}
+.locbtn::after{content:"›";color:var(--soft);font-weight:700}
+.pick{width:24px;height:24px;flex:none;accent-color:#111;margin:0}
+.lrow label{display:flex;align-items:center;gap:10px;flex:1;min-height:44px}
+.listtools{display:flex;justify-content:space-between;align-items:center;margin:-4px 0 8px}
+.selbar{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:7}
+.selbar .in{background:var(--ink);color:var(--bg);border-radius:18px;padding:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.selbar b{font:700 15px system-ui;padding-left:6px}
+.selbar select{grid-column:1/-1;background:var(--bg);color:var(--ink);border-radius:12px}
+.selbar .btn{min-height:46px;width:auto}
+.mvFrom{margin-top:8px;color:var(--soft)}
+body.sel .toast{bottom:calc(190px + env(safe-area-inset-bottom,0px))}
 </style>
 </head>
 <body>
@@ -211,7 +225,21 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:inheri
     <input id="q" placeholder="Hledat" aria-label="Hledat">
     <select class="f" id="fLoc" aria-label="Filtr místa"></select>
   </div>
+  <div class="listtools"><button class="lnk" id="selBtn" type="button">Vybrat víc a přesunout</button><button class="lnk g" id="selAll" type="button" hidden>Vybrat vše</button></div>
   <div class="card" id="stock"></div>
+  <div class="card">
+    <h2>Názvy a obrázky setů</h2>
+    <p class="hint" style="margin-top:0" id="rbInfo"></p>
+    <div id="rbKeyBox" style="display:grid;gap:8px;margin-top:10px">
+      <input id="rbKey" placeholder="Vlož klíč z Rebrickable" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Klíč z Rebrickable">
+      <button class="btn" id="rbSave" type="button">Uložit klíč</button>
+      <p class="hint">Klíč dostaneš zdarma: rebrickable.com → Sign Up (registrace) → nahoře na svůj profil → Settings → API → Generate new key. Zkopíruj ho a vlož sem. Nikomu ho neposílej, zůstane jen v tomhle telefonu.</p>
+    </div>
+    <div id="rbRun" hidden style="display:grid;gap:8px;margin-top:10px">
+      <button class="btn y" id="rbGo" type="button">Doplnit názvy a obrázky teď</button>
+      <button class="lnk g" id="rbForget" type="button">Smazat klíč z telefonu</button>
+    </div>
+  </div>
   <div class="card">
     <h2>Soubory</h2>
     <div style="display:grid;gap:8px">
@@ -255,6 +283,18 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:inheri
   <input id="shNote" placeholder="Poznámka (nepovinné)" autocomplete="off" aria-label="Poznámka" style="margin-top:10px">
   <div class="chips" id="shNoteChips" style="margin-top:8px"><button type="button">rozbaleno</button><button type="button">poškozená krabice</button><button type="button">díra v krabici</button><button type="button">bez krabice</button></div>
   <button class="btn y shAdd" id="shAdd" type="button">Přidat</button>
+</div></div>
+<div class="selbar" id="selBar" hidden><div class="wrap"><div class="in"><b id="selN">Vybráno 0</b><button class="btn y" id="selGo" type="button">Přesunout</button><select class="f" id="selTo" aria-label="Kam přesunout"></select></div></div></div>
+<div class="veil" id="mvVeil" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mvNo">
+  <div class="shTop"><span class="tag y">Změnit místo</span><button class="lnk g" id="mvCancel" type="button">Zrušit</button></div>
+  <div class="shNo txt" id="mvNo"></div>
+  <div class="shName" id="mvName"></div>
+  <div class="mvFrom" id="mvFrom"></div>
+  <label class="hint" for="mvTo" style="display:block;margin-top:12px">Přesunout do</label>
+  <select class="f" id="mvTo" style="margin-top:4px"></select>
+  <div id="mvQtyBox"><label class="hint" style="display:block;margin-top:12px">Kolik kusů</label>
+  <div class="qbig" style="margin-top:4px"><button type="button" id="mvMinus" aria-label="Ubrat">−</button><input id="mvQty" type="number" inputmode="numeric" min="1" value="1" aria-label="Počet kusů"><button type="button" id="mvPlus" aria-label="Přidat kus">+</button></div></div>
+  <button class="btn y shAdd" id="mvGo" type="button">Přesunout</button>
 </div></div>
 <div class="scanner" id="scanner" hidden>
   <video id="vid" playsinline muted autoplay></video>
